@@ -1,10 +1,13 @@
 # Simple hash table using separate chaining (list of buckets)
 class HashTable:
-    def __init__(self, capacity=16):
+    def __init__(self, capacity=16, maxLoadFactor=0.75):
         if capacity < 1:
             raise ValueError("Capacity must be at least 1")
+        if maxLoadFactor <= 0:
+            raise ValueError("Max load factor must be greater than 0")
 
         self.capacity = capacity
+        self.maxLoadFactor = maxLoadFactor
         self.count = 0
         # Each bucket is a list that holds [key, value] pairs
         self.buckets = []
@@ -19,6 +22,19 @@ class HashTable:
             hashValue = (hashValue * 31 + ord(ch)) % self.capacity
         return hashValue
 
+    # Grow the bucket list and re-insert every existing key at its new index
+    def resize(self, newCapacity):
+        oldBuckets = self.buckets
+        self.capacity = newCapacity
+        self.count = 0
+        self.buckets = []
+        for i in range(newCapacity):
+            self.buckets.append([])
+
+        for bucket in oldBuckets:
+            for entry in bucket:
+                self.add(entry[0], entry[1])
+
     # Add a new key (or update its value if already present)
     def add(self, key, value=True):
         index = self.hashKey(key)
@@ -28,6 +44,12 @@ class HashTable:
             if entry[0] == key:
                 entry[1] = value
                 return False
+
+        # Double the table when adding one more key would exceed maxLoadFactor
+        if (self.count + 1) / self.capacity > self.maxLoadFactor:
+            self.resize(self.capacity * 2)
+            index = self.hashKey(key)
+            bucket = self.buckets[index]
 
         bucket.append([key, value])
         self.count += 1
@@ -83,41 +105,46 @@ class HashTable:
 
 
 if __name__ == "__main__":
-    # Small capacity forces collisions so we can confirm chaining works
-    table = HashTable(capacity=4)
-    assert table.getSize() == 0
-    assert table.getLoadFactor() == 0
-
-    assert table.add("state1", 1) is True
-    assert table.add("state2", 2) is True
-    assert table.add("state3", 3) is True
-    assert table.add("state4", 4) is True
-    assert table.add("state5", 5) is True
-    assert table.getSize() == 5
-
-    # Adding an existing key updates its value instead of duplicating it
-    assert table.add("state2", 22) is False
-    assert table.getSize() == 5
-    assert table.get("state2") == 22
-
-    # All keys are still found even when multiple share the same bucket
-    for n in [1, 3, 4, 5]:
-        assert table.contains(f"state{n}")
-        assert table.get(f"state{n}") == n
-    assert not table.contains("missing")
-    assert table.get("missing", -1) == -1
-
-    # Confirm at least one bucket holds more than one entry (chaining)
+    # First test chaining without resizing by using a higher maxLoadFactor
+    chainTable = HashTable(capacity=4, maxLoadFactor=5.0)
+    for n in range(1, 6):
+        assert chainTable.add(f"state{n}", n) is True
+    assert chainTable.getSize() == 5
     hasChain = False
-    for bucket in table.buckets:
+    for bucket in chainTable.buckets:
         if len(bucket) > 1:
             hasChain = True
     assert hasChain
 
+    # Now test automatic growing when the table reaches maxLoadFactor
+    table = HashTable(capacity=4, maxLoadFactor=0.75)
+    assert table.getSize() == 0
+    assert table.getLoadFactor() == 0
+
+    for n in range(1, 21):
+        assert table.add(f"state{n}", n) is True
+        assert table.getLoadFactor() <= table.maxLoadFactor
+
+    assert table.getSize() == 20
+    assert table.capacity > 4
+
+    # Adding an existing key updates its value instead of duplicating it
+    assert table.add("state2", 22) is False
+    assert table.getSize() == 20
+    assert table.get("state2") == 22
+
+    # Every key is still found after multiple resizes
+    for n in range(1, 21):
+        expected = 22 if n == 2 else n
+        assert table.contains(f"state{n}")
+        assert table.get(f"state{n}") == expected
+    assert not table.contains("missing")
+    assert table.get("missing", -1) == -1
+
     assert table.remove("state3") is True
     assert table.remove("state3") is False
     assert not table.contains("state3")
-    assert table.getSize() == 4
-    assert sorted(table.getAllKeys()) == ["state1", "state2", "state4", "state5"]
+    assert table.getSize() == 19
+    assert len(table.getAllKeys()) == 19
 
-    print("HashTable chaining checks OK")
+    print(f"HashTable chaining and resize checks OK (capacity={table.capacity})")
