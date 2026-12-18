@@ -35,6 +35,34 @@ def getCubeSize(cube):
     return len(cube["U"])
 
 
+def rotateFaceClockwise(face):
+    """Rotate an N x N 2D face grid 90 degrees clockwise and return a new grid."""
+    size = len(face)
+    # Create an empty N x N grid
+    rotated = [[""] * size for _ in range(size)]
+
+    for row in range(size):
+        for col in range(size):
+            # Old (row, col) moves to (col, size - 1 - row)
+            rotated[col][size - 1 - row] = face[row][col]
+
+    return rotated
+
+
+def rotateFaceCounterClockwise(face):
+    """Rotate an N x N 2D face grid 90 degrees counter-clockwise and return a new grid."""
+    size = len(face)
+    # Create an empty N x N grid
+    rotated = [[""] * size for _ in range(size)]
+
+    for row in range(size):
+        for col in range(size):
+            # Old (row, col) moves to (size - 1 - col, row)
+            rotated[size - 1 - col][row] = face[row][col]
+
+    return rotated
+
+
 if __name__ == "__main__":
     for n in [2, 3, 4, 5]:
         cube = createSolvedCube(n)
@@ -45,3 +73,24 @@ if __name__ == "__main__":
             assert all(len(row) == n for row in cube[face])
             assert all(cell == FACE_COLORS[face] for row in cube[face] for cell in row)
         print(f"Solved {n}x{n} cube OK: U={cube['U'][0]}")
+
+    # Check 3x3 face rotation clockwise and counter-clockwise
+    sampleFace = [
+        ["1", "2", "3"],
+        ["4", "5", "6"],
+        ["7", "8", "9"],
+    ]
+    cw = rotateFaceClockwise(sampleFace)
+    assert cw == [
+        ["7", "4", "1"],
+        ["8", "5", "2"],
+        ["9", "6", "3"],
+    ]
+    assert rotateFaceCounterClockwise(cw) == sampleFace
+
+    # Four clockwise turns should return the original face
+    turned = sampleFace
+    for _ in range(4):
+        turned = rotateFaceClockwise(turned)
+    assert turned == sampleFace
+    print("Face rotation checks OK")
