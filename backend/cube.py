@@ -11,6 +11,17 @@ FACE_COLORS = {
 }
 
 
+# Make an empty N x N grid
+def makeEmptyGrid(size):
+    grid = []
+    for r in range(size):
+        row = []
+        for c in range(size):
+            row.append("")
+        grid.append(row)
+    return grid
+
+
 # Make a solved N x N cube
 def createSolvedCube(size=3):
     if size < 2:
@@ -21,7 +32,9 @@ def createSolvedCube(size=3):
         color = FACE_COLORS[face]
         grid = []
         for r in range(size):
-            row = [color] * size
+            row = []
+            for c in range(size):
+                row.append(color)
             grid.append(row)
         cube[face] = grid
 
@@ -35,7 +48,7 @@ def getCubeSize(cube):
 # Turn face 90 degrees clockwise
 def rotateFaceClockwise(face):
     size = len(face)
-    rotated = [[""] * size for _ in range(size)]
+    rotated = makeEmptyGrid(size)
 
     for row in range(size):
         for col in range(size):
@@ -47,7 +60,7 @@ def rotateFaceClockwise(face):
 # Turn face 90 degrees counter-clockwise
 def rotateFaceCounterClockwise(face):
     size = len(face)
-    rotated = [[""] * size for _ in range(size)]
+    rotated = makeEmptyGrid(size)
 
     for row in range(size):
         for col in range(size):
@@ -63,8 +76,10 @@ if __name__ == "__main__":
         assert getCubeSize(cube) == n
         for face in FACE_ORDER:
             assert len(cube[face]) == n
-            assert all(len(row) == n for row in cube[face])
-            assert all(cell == FACE_COLORS[face] for row in cube[face] for cell in row)
+            for row in cube[face]:
+                assert len(row) == n
+                for cell in row:
+                    assert cell == FACE_COLORS[face]
         print(f"Solved {n}x{n} cube OK: U={cube['U'][0]}")
 
     sampleFace = [
@@ -81,7 +96,7 @@ if __name__ == "__main__":
     assert rotateFaceCounterClockwise(cw) == sampleFace
 
     turned = sampleFace
-    for _ in range(4):
+    for step in range(4):
         turned = rotateFaceClockwise(turned)
     assert turned == sampleFace
     print("Face rotation checks OK")
