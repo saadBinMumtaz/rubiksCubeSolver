@@ -1,1 +1,84 @@
-/* Base styles for CubeMaster (layout, colors, and fonts come next) */
+/* Page layout only (colors and fonts are added in the next commit) */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.app-shell {
+  max-width: 1200px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Header: title on the left, controls on the right */
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  border: 1px solid #ccc;
+}
+
+.header-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.placeholder-box {
+  padding: 8px 14px;
+  border: 1px dashed #999;
+}
+
+/* Main workspace: wide 3D stage on the left, narrow side panel on the right */
+.app-main {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.cube-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid #ccc;
+}
+
+.stage-placeholder {
+  min-height: 360px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: 1px dashed #999;
+}
+
+/* Side panel stacks cards vertically */
+.side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.panel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid #ccc;
+}
+
+/* Bottom row splits evenly into three columns for DSA views */
+.dsa-section {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
