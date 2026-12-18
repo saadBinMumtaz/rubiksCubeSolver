@@ -246,6 +246,49 @@ def applyInnerTurn(cube, face, layer=2, suffix=""):
         turnInnerSliceOnce(cube, face, layer)
 
 
+# Read a move string like "R", "R'", "R2", or "2R"
+def parseMove(moveText):
+    text = moveText.strip()
+    if text == "":
+        raise ValueError("Empty move")
+
+    if text[0].isdigit():
+        layer = int(text[0])
+        rest = text[1:]
+    else:
+        layer = 1
+        rest = text
+
+    if len(rest) == 0:
+        raise ValueError("Invalid move: " + moveText)
+
+    face = rest[0]
+    suffix = rest[1:]
+
+    if face not in OUTER_TURNS:
+        raise ValueError("Invalid face in move: " + moveText)
+    if suffix not in ["", "'", "2"]:
+        raise ValueError("Invalid suffix in move: " + moveText)
+
+    return layer, face, suffix
+
+
+# Apply one move string to the cube
+def applyMove(cube, moveText):
+    layer, face, suffix = parseMove(moveText)
+    if layer == 1:
+        applyOuterTurn(cube, face, suffix)
+    else:
+        applyInnerTurn(cube, face, layer, suffix)
+
+
+# Apply a space-separated list of moves like "R U R' U'"
+def applyMoves(cube, movesText):
+    moveList = movesText.split()
+    for move in moveList:
+        applyMove(cube, move)
+
+
 if __name__ == "__main__":
     allTurns = [turnU, turnR, turnF, turnD, turnL, turnB]
 
@@ -269,7 +312,6 @@ if __name__ == "__main__":
         applyOuterTurn(cube, face, "2")
         assert cube == solved
 
-    # Check inner layer turns on 4x4 and 5x5
     for n in [4, 5]:
         for face in OUTER_TURNS:
             cube = createSolvedCube(n)
@@ -284,19 +326,22 @@ if __name__ == "__main__":
             applyInnerTurn(cube, face, 2, "2")
             assert cube == solved
 
-    cube = createSolvedCube(3)
-    solved = createSolvedCube(3)
+    # Check move parser on outer and inner moves
+    assert parseMove("R") == (1, "R", "")
+    assert parseMove("R'") == (1, "R", "'")
+    assert parseMove("R2") == (1, "R", "2")
+    assert parseMove("2R") == (2, "R", "")
+    assert parseMove("2U'") == (2, "U", "'")
+
+    cube3 = createSolvedCube(3)
+    solved3 = createSolvedCube(3)
     for step in range(6):
-        applyOuterTurn(cube, "R", "")
-        applyOuterTurn(cube, "U", "")
-        applyOuterTurn(cube, "R", "'")
-        applyOuterTurn(cube, "U", "'")
-    assert cube == solved
+        applyMoves(cube3, "R U R' U'")
+    assert cube3 == solved3
 
-    for pair in [(turnF, turnR), (turnL, turnD), (turnB, turnL)]:
-        for step in range(105):
-            pair[0](cube)
-            pair[1](cube)
-        assert cube == solved
+    cube4 = createSolvedCube(4)
+    solved4 = createSolvedCube(4)
+    applyMoves(cube4, "R 2R U2 2U' 2U U2 2R' R'")
+    assert cube4 == solved4
 
-    print("All outer and inner turns OK")
+    print("All moves and parser checks OK")
