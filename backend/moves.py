@@ -143,18 +143,107 @@ def applyOuterTurn(cube, face, suffix=""):
     if face not in OUTER_TURNS:
         raise ValueError("Invalid face: " + face)
 
-    if suffix == "":
-        times = 1
-    elif suffix == "2":
-        times = 2
-    elif suffix == "'":
-        times = 3
-    else:
-        raise ValueError("Invalid suffix: " + suffix)
-
+    times = getTurnTimes(suffix)
     turnFn = OUTER_TURNS[face]
     for step in range(times):
         turnFn(cube)
+
+
+def getTurnTimes(suffix):
+    if suffix == "":
+        return 1
+    elif suffix == "2":
+        return 2
+    elif suffix == "'":
+        return 3
+    else:
+        raise ValueError("Invalid suffix: " + suffix)
+
+
+# Turn one inner slice clockwise (layer 2 is the second layer from that face)
+def turnInnerSliceOnce(cube, face, layer):
+    n = getCubeSize(cube)
+    depth = layer - 1
+    opp = n - 1 - depth
+
+    if face == "U":
+        rowF = getRow(cube["F"], depth)
+        rowR = getRow(cube["R"], depth)
+        rowB = getRow(cube["B"], depth)
+        rowL = getRow(cube["L"], depth)
+
+        setRow(cube["F"], depth, rowR)
+        setRow(cube["R"], depth, rowB)
+        setRow(cube["B"], depth, rowL)
+        setRow(cube["L"], depth, rowF)
+
+    elif face == "D":
+        rowF = getRow(cube["F"], opp)
+        rowR = getRow(cube["R"], opp)
+        rowB = getRow(cube["B"], opp)
+        rowL = getRow(cube["L"], opp)
+
+        setRow(cube["R"], opp, rowF)
+        setRow(cube["B"], opp, rowR)
+        setRow(cube["L"], opp, rowB)
+        setRow(cube["F"], opp, rowL)
+
+    elif face == "R":
+        colF = getCol(cube["F"], opp)
+        colU = getCol(cube["U"], opp)
+        colB = getCol(cube["B"], depth)
+        colD = getCol(cube["D"], opp)
+
+        setCol(cube["U"], opp, colF)
+        setCol(cube["B"], depth, reverseList(colU))
+        setCol(cube["D"], opp, reverseList(colB))
+        setCol(cube["F"], opp, colD)
+
+    elif face == "L":
+        colU = getCol(cube["U"], depth)
+        colF = getCol(cube["F"], depth)
+        colD = getCol(cube["D"], depth)
+        colB = getCol(cube["B"], opp)
+
+        setCol(cube["F"], depth, colU)
+        setCol(cube["D"], depth, colF)
+        setCol(cube["B"], opp, reverseList(colD))
+        setCol(cube["U"], depth, reverseList(colB))
+
+    elif face == "F":
+        rowU = getRow(cube["U"], opp)
+        colR = getCol(cube["R"], depth)
+        rowD = getRow(cube["D"], depth)
+        colL = getCol(cube["L"], opp)
+
+        setCol(cube["R"], depth, rowU)
+        setRow(cube["D"], depth, reverseList(colR))
+        setCol(cube["L"], opp, rowD)
+        setRow(cube["U"], opp, reverseList(colL))
+
+    elif face == "B":
+        rowU = getRow(cube["U"], depth)
+        colR = getCol(cube["R"], opp)
+        rowD = getRow(cube["D"], opp)
+        colL = getCol(cube["L"], depth)
+
+        setRow(cube["U"], depth, colR)
+        setCol(cube["R"], opp, reverseList(rowD))
+        setRow(cube["D"], opp, colL)
+        setCol(cube["L"], depth, reverseList(rowU))
+
+
+# Apply an inner layer turn like 2R, 2R', 2R2
+def applyInnerTurn(cube, face, layer=2, suffix=""):
+    n = getCubeSize(cube)
+    if face not in OUTER_TURNS:
+        raise ValueError("Invalid face: " + face)
+    if layer < 2 or layer > n - 1:
+        raise ValueError("Invalid inner layer for this cube size")
+
+    times = getTurnTimes(suffix)
+    for step in range(times):
+        turnInnerSliceOnce(cube, face, layer)
 
 
 if __name__ == "__main__":
@@ -168,7 +257,6 @@ if __name__ == "__main__":
                 turnFn(cube)
             assert cube == solved
 
-    # Check prime and half turns on every face
     for face in OUTER_TURNS:
         cube = createSolvedCube(3)
         solved = createSolvedCube(3)
@@ -180,6 +268,21 @@ if __name__ == "__main__":
         applyOuterTurn(cube, face, "2")
         applyOuterTurn(cube, face, "2")
         assert cube == solved
+
+    # Check inner layer turns on 4x4 and 5x5
+    for n in [4, 5]:
+        for face in OUTER_TURNS:
+            cube = createSolvedCube(n)
+            solved = createSolvedCube(n)
+
+            applyInnerTurn(cube, face, 2, "")
+            assert cube[face] == solved[face]
+            applyInnerTurn(cube, face, 2, "'")
+            assert cube == solved
+
+            applyInnerTurn(cube, face, 2, "2")
+            applyInnerTurn(cube, face, 2, "2")
+            assert cube == solved
 
     cube = createSolvedCube(3)
     solved = createSolvedCube(3)
@@ -196,4 +299,4 @@ if __name__ == "__main__":
             pair[1](cube)
         assert cube == solved
 
-    print("All outer, prime, and half turns OK")
+    print("All outer and inner turns OK")
