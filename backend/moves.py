@@ -128,6 +128,35 @@ def turnB(cube):
     setCol(cube["L"], 0, reverseList(topU))
 
 
+OUTER_TURNS = {
+    "U": turnU,
+    "R": turnR,
+    "F": turnF,
+    "D": turnD,
+    "L": turnL,
+    "B": turnB,
+}
+
+
+# Apply an outer turn: "" for normal, "'" for prime, "2" for half turn
+def applyOuterTurn(cube, face, suffix=""):
+    if face not in OUTER_TURNS:
+        raise ValueError("Invalid face: " + face)
+
+    if suffix == "":
+        times = 1
+    elif suffix == "2":
+        times = 2
+    elif suffix == "'":
+        times = 3
+    else:
+        raise ValueError("Invalid suffix: " + suffix)
+
+    turnFn = OUTER_TURNS[face]
+    for step in range(times):
+        turnFn(cube)
+
+
 if __name__ == "__main__":
     allTurns = [turnU, turnR, turnF, turnD, turnL, turnB]
 
@@ -139,15 +168,26 @@ if __name__ == "__main__":
                 turnFn(cube)
             assert cube == solved
 
+    # Check prime and half turns on every face
+    for face in OUTER_TURNS:
+        cube = createSolvedCube(3)
+        solved = createSolvedCube(3)
+
+        applyOuterTurn(cube, face, "")
+        applyOuterTurn(cube, face, "'")
+        assert cube == solved
+
+        applyOuterTurn(cube, face, "2")
+        applyOuterTurn(cube, face, "2")
+        assert cube == solved
+
     cube = createSolvedCube(3)
     solved = createSolvedCube(3)
     for step in range(6):
-        turnR(cube)
-        turnU(cube)
-        for k in range(3):
-            turnR(cube)
-        for k in range(3):
-            turnU(cube)
+        applyOuterTurn(cube, "R", "")
+        applyOuterTurn(cube, "U", "")
+        applyOuterTurn(cube, "R", "'")
+        applyOuterTurn(cube, "U", "'")
     assert cube == solved
 
     for pair in [(turnF, turnR), (turnL, turnD), (turnB, turnL)]:
@@ -156,4 +196,4 @@ if __name__ == "__main__":
             pair[1](cube)
         assert cube == solved
 
-    print("All 6 outer face turns OK")
+    print("All outer, prime, and half turns OK")
