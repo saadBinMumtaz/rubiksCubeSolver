@@ -1,9 +1,57 @@
-/* Page layout only (colors and fonts are added in the next commit) */
+/* Theme colors and fonts shared across the whole app */
+:root {
+  --bg-page: #0f172a;
+  --bg-card: #1e293b;
+  --bg-stage: #111827;
+  --border-color: #334155;
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+
+  /* Accent colors based on Rubik's cube stickers */
+  --accent-blue: #3b82f6;
+  --cube-white: #f8fafc;
+  --cube-red: #ef4444;
+  --cube-green: #22c55e;
+  --cube-yellow: #eab308;
+  --cube-orange: #f97316;
+  --cube-blue: #2563eb;
+
+  /* Fonts with system fallbacks if offline */
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, monospace;
+
+  --radius: 12px;
+}
 
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+}
+
+h1 {
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+}
+
+h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+p {
+  font-size: 0.92rem;
+  color: var(--text-muted);
 }
 
 .app-shell {
@@ -23,7 +71,9 @@
   align-items: center;
   gap: 16px;
   padding: 16px 20px;
-  border: 1px solid #ccc;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
 }
 
 .header-brand {
@@ -34,7 +84,12 @@
 
 .placeholder-box {
   padding: 8px 14px;
-  border: 1px dashed #999;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  background-color: var(--bg-stage);
+  border: 1px dashed var(--border-color);
+  border-radius: 8px;
 }
 
 /* Main workspace: wide 3D stage on the left, narrow side panel on the right */
@@ -50,7 +105,9 @@
   flex-direction: column;
   gap: 12px;
   padding: 20px;
-  border: 1px solid #ccc;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
 }
 
 .stage-placeholder {
@@ -58,7 +115,12 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  border: 1px dashed #999;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  background-color: var(--bg-stage);
+  border: 1px dashed var(--accent-blue);
+  border-radius: 8px;
 }
 
 /* Side panel stacks cards vertically */
@@ -73,7 +135,9 @@
   flex-direction: column;
   gap: 8px;
   padding: 16px;
-  border: 1px solid #ccc;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
 }
 
 /* Bottom row splits evenly into three columns for DSA views */
