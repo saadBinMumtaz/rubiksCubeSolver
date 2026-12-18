@@ -46,16 +46,64 @@ def turnF(cube):
         cube["R"][i][0] = temp[i]
 
 
+# Turn D face clockwise
+def turnD(cube):
+    n = getCubeSize(cube)
+    last = n - 1
+    cube["D"] = rotateFaceClockwise(cube["D"])
+
+    temp = cube["F"][last][:]
+    cube["F"][last] = cube["L"][last][:]
+    cube["L"][last] = cube["B"][last][:]
+    cube["B"][last] = cube["R"][last][:]
+    cube["R"][last] = temp
+
+
+# Turn L face clockwise
+def turnL(cube):
+    n = getCubeSize(cube)
+    last = n - 1
+    cube["L"] = rotateFaceClockwise(cube["L"])
+
+    temp = [cube["F"][i][0] for i in range(n)]
+    for i in range(n):
+        cube["F"][i][0] = cube["U"][i][0]
+    for i in range(n):
+        cube["U"][last - i][0] = cube["B"][i][last]
+    for i in range(n):
+        cube["B"][last - i][last] = cube["D"][i][0]
+    for i in range(n):
+        cube["D"][i][0] = temp[i]
+
+
+# Turn B face clockwise
+def turnB(cube):
+    n = getCubeSize(cube)
+    last = n - 1
+    cube["B"] = rotateFaceClockwise(cube["B"])
+
+    temp = cube["U"][0][:]
+    for i in range(n):
+        cube["U"][0][i] = cube["R"][i][last]
+    for i in range(n):
+        cube["R"][last - i][last] = cube["D"][last][i]
+    for i in range(n):
+        cube["D"][last][i] = cube["L"][i][0]
+    for i in range(n):
+        cube["L"][last - i][0] = temp[i]
+
+
 if __name__ == "__main__":
+    allTurns = [turnU, turnR, turnF, turnD, turnL, turnB]
+
     for n in [2, 3, 4, 5]:
-        for turnFn in [turnU, turnR, turnF]:
+        for turnFn in allTurns:
             cube = createSolvedCube(n)
             solved = createSolvedCube(n)
             for _ in range(4):
                 turnFn(cube)
             assert cube == solved
 
-    # (R U R' U') x 6 returns 3x3 to solved
     cube = createSolvedCube(3)
     solved = createSolvedCube(3)
     for _ in range(6):
@@ -67,10 +115,10 @@ if __name__ == "__main__":
             turnU(cube)
     assert cube == solved
 
-    # (F R) x 105 returns 3x3 to solved
-    for _ in range(105):
-        turnF(cube)
-        turnR(cube)
-    assert cube == solved
+    for pair in [(turnF, turnR), (turnL, turnD), (turnB, turnL)]:
+        for _ in range(105):
+            pair[0](cube)
+            pair[1](cube)
+        assert cube == solved
 
-    print("U, R, F turn checks OK")
+    print("All 6 outer face turns OK")
