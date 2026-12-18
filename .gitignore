@@ -1,0 +1,12 @@
+# Keep local planning docs out of GitHub
+docs/
+
+# Python cache and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
