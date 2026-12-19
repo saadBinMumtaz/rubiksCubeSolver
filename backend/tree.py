@@ -27,6 +27,32 @@ class TreeNode:
         return self.children
 
 
+# Walk backward from a goal node to the root and return moves in forward order
+def rebuildPath(node):
+    moves = []
+    current = node
+
+    while current is not None and current.parent is not None:
+        moves.append(current.move)
+        current = current.parent
+
+    moves.reverse()
+    return moves
+
+
+# Walk backward from a goal node to the root and return states in forward order
+def rebuildStates(node):
+    states = []
+    current = node
+
+    while current is not None:
+        states.append(current.state)
+        current = current.parent
+
+    states.reverse()
+    return states
+
+
 if __name__ == "__main__":
     root = TreeNode("START")
     assert root.isRoot()
@@ -48,4 +74,12 @@ if __name__ == "__main__":
     assert grandChild.move == "R"
     assert childR.getChildren() == []
 
-    print("TreeNode checks OK")
+    # Check rebuilding moves and states from different tree depths
+    goal = grandChild.addChild("SOLVED", "F'")
+    assert rebuildPath(root) == []
+    assert rebuildPath(childR) == ["R"]
+    assert rebuildPath(goal) == ["U", "R", "F'"]
+    assert rebuildStates(root) == ["START"]
+    assert rebuildStates(goal) == ["START", "AFTER_U", "AFTER_U_R", "SOLVED"]
+
+    print("TreeNode and path rebuild checks OK")
