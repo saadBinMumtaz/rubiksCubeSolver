@@ -27,6 +27,19 @@ def getStateKey(cube):
     return "".join(parts)
 
 
+# Check if every face has only one matching color across all its stickers
+def isSolved(cube):
+    for face in FACE_ORDER:
+        grid = cube[face]
+        target = grid[0][0]
+        for row in grid:
+            for color in row:
+                if color != target:
+                    return False
+
+    return True
+
+
 if __name__ == "__main__":
     for n in [2, 3, 4, 5]:
         cube = createSolvedCube(n)
@@ -47,14 +60,32 @@ if __name__ == "__main__":
         assert key == getStateKey(createSolvedCube(n))
 
     # Quick check with real face turns from backend.moves
-    from backend.moves import turnU
+    from backend.moves import turnR, turnU
 
     testCube = createSolvedCube(3)
     solvedKey = getStateKey(testCube)
+    assert isSolved(testCube) is True
     turnU(testCube)
     assert getStateKey(testCube) != solvedKey
+    assert isSolved(testCube) is False
     for step in range(3):
         turnU(testCube)
     assert getStateKey(testCube) == solvedKey
+    assert isSolved(testCube) is True
 
-    print("Cube copy and state key checks OK")
+    # Check solved detection across sizes and with a single wrong sticker
+    for n in [2, 3, 4, 5]:
+        solvedCube = createSolvedCube(n)
+        assert isSolved(solvedCube) is True
+        broken = copyCube(solvedCube)
+        broken["F"][0][0] = "Z"
+        assert isSolved(broken) is False
+
+    turnCube = createSolvedCube(3)
+    turnR(turnCube)
+    assert isSolved(turnCube) is False
+    for step in range(3):
+        turnR(turnCube)
+    assert isSolved(turnCube) is True
+
+    print("Cube copy, state key, and solved checks OK")
