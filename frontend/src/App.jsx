@@ -1,5 +1,11 @@
+import { useState } from "react";
+import Picker from "./Picker.jsx";
+
 // Main layout for the CubeMaster web app
 function App() {
+  // Default to a standard 3x3 cube
+  const [cubeSize, setCubeSize] = useState(3);
+
   return (
     <div className="app-shell">
       {/* Top bar with app name and space for cube size picker */}
@@ -9,7 +15,7 @@ function App() {
           <p>2x2 to 5x5 Rubik&apos;s Cube Solver</p>
         </div>
         <div className="header-controls">
-          <div className="placeholder-box">Size picker goes here</div>
+          <Picker size={cubeSize} onChange={setCubeSize} />
         </div>
       </header>
 
@@ -18,7 +24,7 @@ function App() {
         <section className="cube-stage">
           <h2>3D Cube View</h2>
           <div className="stage-placeholder">
-            3D cube will be drawn here
+            Selected size: {cubeSize}x{cubeSize} (3D cube will be drawn here)
           </div>
         </section>
 
