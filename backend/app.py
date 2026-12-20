@@ -1,7 +1,8 @@
 from flask import Flask, jsonify, request
 
-from backend.cube import createSolvedCube
-from backend.state import getStateKey, isSolved
+from backend.cube import FACE_ORDER, createSolvedCube
+from backend.moves import applyMove, applyMoves
+from backend.state import copyCube, getStateKey, isSolved
 
 # Supported cube sizes in CubeMaster
 ALLOWED_SIZES = [2, 3, 4, 5]
@@ -32,6 +33,74 @@ def createNewCube():
         "cube": cube,
         "stateKey": getStateKey(cube),
         "solved": isSolved(cube),
+    }), 200
+
+
+# Check that a cube payload has all 6 faces with matching N x N grids
+def isValidCubeShape(cube):
+    if not isinstance(cube, dict):
+        return False
+
+    for face in FACE_ORDER:
+        if face not in cube or not isinstance(cube[face], list):
+            return False
+
+    size = len(cube["U"])
+    if size not in ALLOWED_SIZES:
+        return False
+
+    for face in FACE_ORDER:
+        grid = cube[face]
+        if len(grid) != size:
+            return False
+        for row in grid:
+            if not isinstance(row, list) or len(row) != size:
+                return False
+            for color in row:
+                if not isinstance(color, str):
+                    return False
+
+    return True
+
+
+# Apply one move string or a list/text of moves to a cube state
+@app.route("/cube/move", methods=["POST"])
+def moveCube():
+    data = request.get_json(silent=True) or {}
+    cube = data.get("cube")
+
+    if not isValidCubeShape(cube):
+        return jsonify({"error": "Valid cube state is required"}), 400
+
+    singleMove = data.get("move")
+    manyMoves = data.get("moves")
+    if singleMove is None and manyMoves is None:
+        return jsonify({"error": "Provide 'move' or 'moves'"}), 400
+
+    nextCube = copyCube(cube)
+
+    try:
+        if singleMove is not None:
+            if not isinstance(singleMove, str):
+                raise ValueError("Move must be a string")
+            applyMove(nextCube, singleMove)
+        elif isinstance(manyMoves, list):
+            for move in manyMoves:
+                if not isinstance(move, str):
+                    raise ValueError("Each move must be a string")
+                applyMove(nextCube, move)
+        elif isinstance(manyMoves, str):
+            applyMoves(nextCube, manyMoves)
+        else:
+            raise ValueError("Moves must be a string or list of strings")
+    except ValueError as err:
+        return jsonify({"error": str(err)}), 400
+
+    return jsonify({
+        "size": len(nextCube["U"]),
+        "cube": nextCube,
+        "stateKey": getStateKey(nextCube),
+        "solved": isSolved(nextCube),
     }), 200
 
 
