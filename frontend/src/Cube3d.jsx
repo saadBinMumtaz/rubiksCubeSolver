@@ -1,30 +1,101 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 
-// Build an N x N x N Rubik's cube group centered at (0, 0, 0)
-function buildCubeGroup(size) {
-  const group = new THREE.Group();
+const STICKER_COLORS = {
+  W: 0xf8fafc,
+  R: 0xef4444,
+  G: 0x22c55e,
+  Y: 0xeab308,
+  O: 0xf97316,
+  B: 0x2563eb,
+};
+
+const BODY_COLOR = 0x1f2937;
+
+// Make a default solved cube state if none is passed in yet
+function makeSampleCube(size) {
+  const faceColors = {
+    U: "W",
+    R: "R",
+    F: "G",
+    D: "Y",
+    L: "O",
+    B: "B",
+  };
+  const faces = ["U", "R", "F", "D", "L", "B"];
+  const cube = {};
+
+  for (let f = 0; f < faces.length; f++) {
+    const face = faces[f];
+    const grid = [];
+    for (let r = 0; r < size; r++) {
+      const row = [];
+      for (let c = 0; c < size; c++) {
+        row.push(faceColors[face]);
+      }
+      grid.push(row);
+    }
+    cube[face] = grid;
+  }
+
+  return cube;
+}
+
+function getStickerHex(letter) {
+  if (STICKER_COLORS[letter] !== undefined) {
+    return STICKER_COLORS[letter];
+  }
+  return BODY_COLOR;
+}
+
+// Build an N x N x N Rubik's cube with stickers colored from cubeState
+function buildCubeGroup(cubeState) {
+  const size = cubeState.U.length;
+  const last = size - 1;
   const offset = (size - 1) / 2;
+
+  const group = new THREE.Group();
   const cubieGeometry = new THREE.BoxGeometry(0.92, 0.92, 0.92);
-  const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x1f2937 });
 
   for (let ix = 0; ix < size; ix++) {
     for (let iy = 0; iy < size; iy++) {
       for (let iz = 0; iz < size; iz++) {
-        // Skip hidden pieces deep inside 3x3, 4x4, or 5x5 cubes
         const isOuter =
           ix === 0 ||
-          ix === size - 1 ||
+          ix === last ||
           iy === 0 ||
-          iy === size - 1 ||
+          iy === last ||
           iz === 0 ||
-          iz === size - 1;
+          iz === last;
 
         if (!isOuter) {
           continue;
         }
 
-        const cubie = new THREE.Mesh(cubieGeometry, bodyMaterial);
+        // Three.js BoxGeometry material order: +X (R), -X (L), +Y (U), -Y (D), +Z (F), -Z (B)
+        const rightColor =
+          ix === last ? getStickerHex(cubeState.R[last - iy][last - iz]) : BODY_COLOR;
+        const leftColor =
+          ix === 0 ? getStickerHex(cubeState.L[last - iy][iz]) : BODY_COLOR;
+        const upColor =
+          iy === last ? getStickerHex(cubeState.U[iz][ix]) : BODY_COLOR;
+        const downColor =
+          iy === 0 ? getStickerHex(cubeState.D[last - iz][ix]) : BODY_COLOR;
+        const frontColor =
+          iz === last ? getStickerHex(cubeState.F[last - iy][ix]) : BODY_COLOR;
+        const backColor =
+          iz === 0 ? getStickerHex(cubeState.B[last - iy][last - ix]) : BODY_COLOR;
+
+        const materials = [
+          new THREE.MeshStandardMaterial({ color: rightColor }),
+          new THREE.MeshStandardMaterial({ color: leftColor }),
+          new THREE.MeshStandardMaterial({ color: upColor }),
+          new THREE.MeshStandardMaterial({ color: downColor }),
+          new THREE.MeshStandardMaterial({ color: frontColor }),
+          new THREE.MeshStandardMaterial({ color: backColor }),
+        ];
+
+        const cubie = new THREE.Mesh(cubieGeometry, materials);
         cubie.position.set(ix - offset, iy - offset, iz - offset);
         group.add(cubie);
       }
@@ -34,8 +105,8 @@ function buildCubeGroup(size) {
   return group;
 }
 
-// 3D canvas that draws a cube of any size
-function Cube3d({ size = 3 }) {
+// 3D canvas that draws the cube and colors its stickers from cubeState
+function Cube3d({ cubeState, size = 3 }) {
   const mountRef = useRef(null);
 
   useEffect(() => {
@@ -43,6 +114,9 @@ function Cube3d({ size = 3 }) {
     if (!container) {
       return;
     }
+
+    const activeState = cubeState || makeSampleCube(size);
+    const activeSize = activeState.U.length;
 
     const width = container.clientWidth || 500;
     const height = container.clientHeight || 380;
@@ -52,7 +126,7 @@ function Cube3d({ size = 3 }) {
     scene.background = new THREE.Color(0x111827);
 
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    const dist = size * 2.1;
+    const dist = activeSize * 2.1;
     camera.position.set(dist, dist * 0.85, dist * 1.15);
     camera.lookAt(0, 0, 0);
 
@@ -69,8 +143,8 @@ function Cube3d({ size = 3 }) {
     dirLight.position.set(5, 8, 6);
     scene.add(dirLight);
 
-    // Add the N x N x N cube to the scene
-    const cubeGroup = buildCubeGroup(size);
+    // Add the colored cube to the scene
+    const cubeGroup = buildCubeGroup(activeState);
     scene.add(cubeGroup);
 
     // Render loop
@@ -99,7 +173,7 @@ function Cube3d({ size = 3 }) {
       }
       renderer.dispose();
     };
-  }, [size]);
+  }, [cubeState, size]);
 
   return (
     <div
