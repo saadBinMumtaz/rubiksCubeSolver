@@ -1,8 +1,41 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 
-// 3D canvas that holds the Three.js scene and camera
-function Cube3d() {
+// Build an N x N x N Rubik's cube group centered at (0, 0, 0)
+function buildCubeGroup(size) {
+  const group = new THREE.Group();
+  const offset = (size - 1) / 2;
+  const cubieGeometry = new THREE.BoxGeometry(0.92, 0.92, 0.92);
+  const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x1f2937 });
+
+  for (let ix = 0; ix < size; ix++) {
+    for (let iy = 0; iy < size; iy++) {
+      for (let iz = 0; iz < size; iz++) {
+        // Skip hidden pieces deep inside 3x3, 4x4, or 5x5 cubes
+        const isOuter =
+          ix === 0 ||
+          ix === size - 1 ||
+          iy === 0 ||
+          iy === size - 1 ||
+          iz === 0 ||
+          iz === size - 1;
+
+        if (!isOuter) {
+          continue;
+        }
+
+        const cubie = new THREE.Mesh(cubieGeometry, bodyMaterial);
+        cubie.position.set(ix - offset, iy - offset, iz - offset);
+        group.add(cubie);
+      }
+    }
+  }
+
+  return group;
+}
+
+// 3D canvas that draws a cube of any size
+function Cube3d({ size = 3 }) {
   const mountRef = useRef(null);
 
   useEffect(() => {
@@ -19,7 +52,8 @@ function Cube3d() {
     scene.background = new THREE.Color(0x111827);
 
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    camera.position.set(4, 3.5, 5);
+    const dist = size * 2.1;
+    camera.position.set(dist, dist * 0.85, dist * 1.15);
     camera.lookAt(0, 0, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -34,6 +68,10 @@ function Cube3d() {
     const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
     dirLight.position.set(5, 8, 6);
     scene.add(dirLight);
+
+    // Add the N x N x N cube to the scene
+    const cubeGroup = buildCubeGroup(size);
+    scene.add(cubeGroup);
 
     // Render loop
     let frameId = 0;
@@ -61,7 +99,7 @@ function Cube3d() {
       }
       renderer.dispose();
     };
-  }, []);
+  }, [size]);
 
   return (
     <div
