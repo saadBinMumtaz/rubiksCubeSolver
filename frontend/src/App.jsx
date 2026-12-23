@@ -4,6 +4,7 @@ import Cube3d from "./Cube3d.jsx";
 import Picker, { SolverPicker } from "./Picker.jsx";
 import Player from "./Player.jsx";
 import QueueView from "./QueueView.jsx";
+import StackView from "./StackView.jsx";
 import TreeView from "./TreeView.jsx";
 import VisitedView from "./VisitedView.jsx";
 
@@ -38,6 +39,7 @@ function App() {
   const [solveStartCube, setSolveStartCube] = useState(null);
   const [currentStep, setCurrentStep] = useState(0);
   const [searchEventStep, setSearchEventStep] = useState(0);
+  const [limitNotice, setLimitNotice] = useState("");
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(600);
   const [isBusy, setIsBusy] = useState(false);
@@ -72,6 +74,7 @@ function App() {
     setSolveStartCube(null);
     setCurrentStep(0);
     setSearchEventStep(0);
+    setLimitNotice("");
     setIsPlaying(false);
     setErrorText("");
 
@@ -182,6 +185,7 @@ function App() {
     setSolveStartCube(null);
     setCurrentStep(0);
     setSearchEventStep(0);
+    setLimitNotice("");
     setIsPlaying(false);
 
     try {
@@ -206,6 +210,7 @@ function App() {
     setSolveStartCube(null);
     setCurrentStep(0);
     setSearchEventStep(0);
+    setLimitNotice("");
     setIsPlaying(false);
 
     try {
@@ -230,11 +235,20 @@ function App() {
 
     setIsBusy(true);
     setIsPlaying(false);
+    setLimitNotice("");
     setErrorText("");
 
     try {
       const startCube = solveStartCube || cubeState;
-      const result = await solveCube(startCube, solverMethod, scrambleMoves);
+      let result = await solveCube(startCube, solverMethod, scrambleMoves);
+
+      // If BFS or DFS hits a limit, explain why and fall back to Reverse
+      if (solverMethod !== "reverse" && result.status !== "solved") {
+        const reason = getLimitMessage(result);
+        setLimitNotice(`${reason} Falling back to Reverse.`);
+        result = await solveCube(startCube, "reverse", scrambleMoves);
+      }
+
       setSolveStartCube(startCube);
       setCubeState(startCube);
       setSolveResult(result);
@@ -306,7 +320,8 @@ function App() {
               </button>
             </div>
             {errorText && <p className="error-text">{errorText}</p>}
-            {solveResult && solveResult.status !== "solved" && (
+            {limitNotice && <p className="limit-banner">{limitNotice}</p>}
+            {!limitNotice && solveResult && solveResult.status !== "solved" && (
               <p className="limit-banner">{getLimitMessage(solveResult)}</p>
             )}
             {scrambleMoves.length > 0 && (
@@ -347,6 +362,17 @@ function App() {
           </section>
         </aside>
       </main>
+
+      {/* Reverse stack animation when Reverse runs (directly or as fallback) */}
+      {solveResult && solveResult.method === "reverse" && (
+        <section className="panel-card">
+          <h2>Reverse Stack</h2>
+          <StackView
+            events={solveResult.events}
+            stepDelayMs={playbackSpeed}
+          />
+        </section>
+      )}
 
       {/* Step controls for recorded BFS search events */}
       {solveResult && solveResult.method === "bfs" && solveResult.events.length > 0 && (
