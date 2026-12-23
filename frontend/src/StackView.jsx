@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 // Visualizes the LIFO stack used by the Reverse solver
 const containerStyle = {
   display: "flex",
@@ -45,9 +47,90 @@ const topItemStyle = {
   ...itemStyle,
   borderColor: "var(--accent-blue)",
   backgroundColor: "rgba(59, 130, 246, 0.16)",
+  transition: "transform 220ms ease, background-color 220ms ease",
 };
 
-function StackView({ events = [], stepIndex = null }) {
+const actionBannerStyle = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "8px",
+  padding: "8px 10px",
+  borderRadius: "8px",
+  fontFamily: "var(--font-mono)",
+  fontSize: "0.84rem",
+  fontWeight: 600,
+  border: "1px solid var(--border-color)",
+  backgroundColor: "var(--bg-stage)",
+  transition: "all 220ms ease",
+};
+
+const popBannerStyle = {
+  ...actionBannerStyle,
+  borderColor: "var(--cube-green)",
+  backgroundColor: "rgba(34, 197, 94, 0.14)",
+};
+
+const pushBannerStyle = {
+  ...actionBannerStyle,
+  borderColor: "var(--accent-blue)",
+  backgroundColor: "rgba(59, 130, 246, 0.14)",
+};
+
+const badgeStyle = {
+  padding: "2px 8px",
+  borderRadius: "6px",
+  backgroundColor: "var(--bg-card)",
+  border: "1px solid var(--border-color)",
+  color: "var(--text-main)",
+};
+
+const controlsRowStyle = {
+  display: "flex",
+  gap: "6px",
+  flexWrap: "wrap",
+};
+
+const smallBtnStyle = {
+  padding: "5px 10px",
+  fontFamily: "var(--font-mono)",
+  fontSize: "0.78rem",
+  fontWeight: 600,
+  color: "var(--text-main)",
+  backgroundColor: "var(--bg-stage)",
+  border: "1px solid var(--border-color)",
+  borderRadius: "6px",
+  cursor: "pointer",
+};
+
+function StackView({ events = [], stepIndex = null, stepDelayMs = 600 }) {
+  const [localIndex, setLocalIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+
+  // Reset playback whenever a new list of reverse solver events arrives
+  useEffect(() => {
+    setLocalIndex(0);
+    setIsPlaying(events && events.length > 1 && stepIndex === null);
+  }, [events, stepIndex]);
+
+  // Step through push and pop events automatically while playing
+  useEffect(() => {
+    if (!isPlaying || stepIndex !== null || !events || events.length === 0) {
+      return;
+    }
+
+    if (localIndex >= events.length - 1) {
+      setIsPlaying(false);
+      return;
+    }
+
+    const timerId = setTimeout(() => {
+      setLocalIndex((prev) => Math.min(prev + 1, events.length - 1));
+    }, stepDelayMs);
+
+    return () => clearTimeout(timerId);
+  }, [isPlaying, localIndex, events, stepIndex, stepDelayMs]);
+
   if (!events || events.length === 0) {
     return (
       <div style={containerStyle}>
@@ -56,15 +139,23 @@ function StackView({ events = [], stepIndex = null }) {
     );
   }
 
-  const safeIndex =
-    stepIndex === null
-      ? events.length - 1
-      : Math.max(0, Math.min(stepIndex, events.length - 1));
+  const rawIndex = stepIndex === null ? localIndex : stepIndex;
+  const safeIndex = Math.max(0, Math.min(rawIndex, events.length - 1));
   const currentEvent = events[safeIndex];
   const stackItems = currentEvent && Array.isArray(currentEvent.stack) ? currentEvent.stack : [];
+  const isPop = currentEvent && currentEvent.type === "pop";
 
   // Reverse a copy so the top of the stack appears first visually
   const topToBottom = [...stackItems].reverse();
+
+  function handleTogglePlay() {
+    if (localIndex >= events.length - 1) {
+      setLocalIndex(0);
+      setIsPlaying(true);
+    } else {
+      setIsPlaying((prev) => !prev);
+    }
+  }
 
   return (
     <div style={containerStyle}>
@@ -74,6 +165,71 @@ function StackView({ events = [], stepIndex = null }) {
         </span>
         <span>Size: {stackItems.length}</span>
       </div>
+
+      {/* Show the active push or pop-to-inverse conversion */}
+      {currentEvent && (
+        <div
+          key={`event-${safeIndex}`}
+          style={isPop ? popBannerStyle : pushBannerStyle}
+          aria-live="polite"
+        >
+          {isPop ? (
+            <>
+              <span>
+                POP <span style={badgeStyle}>{currentEvent.move}</span>
+              </span>
+              <span>&rarr;</span>
+              <span>
+                APPLY <span style={badgeStyle}>{currentEvent.inverse}</span>
+              </span>
+            </>
+          ) : (
+            <span>
+              PUSH <span style={badgeStyle}>{currentEvent.move}</span> onto stack
+            </span>
+          )}
+        </div>
+      )}
+
+      {stepIndex === null && (
+        <div style={controlsRowStyle}>
+          <button type="button" style={smallBtnStyle} onClick={handleTogglePlay}>
+            {isPlaying ? "Pause" : "Play"}
+          </button>
+          <button
+            type="button"
+            style={smallBtnStyle}
+            disabled={safeIndex <= 0}
+            onClick={() => {
+              setIsPlaying(false);
+              setLocalIndex((prev) => Math.max(prev - 1, 0));
+            }}
+          >
+            Prev
+          </button>
+          <button
+            type="button"
+            style={smallBtnStyle}
+            disabled={safeIndex >= events.length - 1}
+            onClick={() => {
+              setIsPlaying(false);
+              setLocalIndex((prev) => Math.min(prev + 1, events.length - 1));
+            }}
+          >
+            Next
+          </button>
+          <button
+            type="button"
+            style={smallBtnStyle}
+            onClick={() => {
+              setIsPlaying(false);
+              setLocalIndex(0);
+            }}
+          >
+            Reset
+          </button>
+        </div>
+      )}
 
       <div style={stackBoxStyle} aria-label="Reverse solver stack">
         {topToBottom.length === 0 ? (
