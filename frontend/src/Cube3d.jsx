@@ -24,15 +24,32 @@ const FACE_TURN_INFO = {
   B: { axis: "z", dir: 1, highSide: false },
 };
 
-// Parse an outer face move like "U", "R'", or "F2" into animation info
-function parseFaceTurn(moveText, size) {
+// Parse an outer or inner layer move like "U", "R'", "F2", "2R", or "2U'"
+function parseMoveTurn(moveText, size) {
   if (!moveText || typeof moveText !== "string") {
     return null;
   }
 
   const text = moveText.trim();
-  const face = text[0];
-  const suffix = text.slice(1);
+  if (text === "") {
+    return null;
+  }
+
+  // Optional leading digit selects an inner layer (e.g. "2R" means layer 2)
+  let layer = 1;
+  let rest = text;
+  if (text[0] >= "0" && text[0] <= "9") {
+    layer = parseInt(text[0], 10);
+    rest = text.slice(1);
+  }
+
+  // Layer 1 is the outer face; inner layers must stay between 2 and size - 1
+  if (layer < 1 || layer > size - 1) {
+    return null;
+  }
+
+  const face = rest[0];
+  const suffix = rest.slice(1);
   const info = FACE_TURN_INFO[face];
 
   if (!info) {
@@ -48,12 +65,14 @@ function parseFaceTurn(moveText, size) {
     return null;
   }
 
-  // Outer layer is either index 0 or size - 1 along the turn axis
-  const layerIndex = info.highSide ? size - 1 : 0;
+  // Depth 0 is the outer face; depth 1 is the second layer from that face
+  const depth = layer - 1;
+  const layerIndex = info.highSide ? size - 1 - depth : depth;
 
   return {
     moveText: text,
     axis: info.axis,
+    layer,
     layerIndex,
     angle,
     duration: suffix === "2" ? TURN_DURATION_MS * 1.4 : TURN_DURATION_MS,
@@ -324,7 +343,7 @@ function Cube3d({ cubeState, size = 3, activeMove = null, onMoveDone = null }) {
 
     const moveText = typeof activeMove === "string" ? activeMove : activeMove.move;
     const activeSize = cubeState ? cubeState.U.length : size;
-    const turn = parseFaceTurn(moveText, activeSize);
+    const turn = parseMoveTurn(moveText, activeSize);
     if (!turn) {
       return;
     }
