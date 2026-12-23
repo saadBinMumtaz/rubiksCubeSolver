@@ -1,4 +1,6 @@
-// Visualizes the DFS recursion stack as moves are explored
+import { useEffect, useState } from "react";
+
+// Visualizes the DFS recursion stack and backtracking steps
 const containerStyle = {
   display: "flex",
   flexDirection: "column",
@@ -45,27 +47,166 @@ const topItemStyle = {
   ...itemStyle,
   borderColor: "var(--accent-blue)",
   backgroundColor: "rgba(59, 130, 246, 0.16)",
+  transition: "all 200ms ease",
 };
 
-function DfsView({ events = [], stepIndex = null }) {
+const baseBannerStyle = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "8px",
+  padding: "8px 10px",
+  borderRadius: "8px",
+  fontFamily: "var(--font-mono)",
+  fontSize: "0.82rem",
+  fontWeight: 600,
+  border: "1px solid var(--border-color)",
+  backgroundColor: "var(--bg-stage)",
+};
+
+const bannerStylesByType = {
+  push: {
+    ...baseBannerStyle,
+    borderColor: "var(--accent-blue)",
+    backgroundColor: "rgba(59, 130, 246, 0.14)",
+  },
+  backtrack: {
+    ...baseBannerStyle,
+    borderColor: "var(--cube-orange)",
+    backgroundColor: "rgba(249, 115, 22, 0.16)",
+  },
+  solved: {
+    ...baseBannerStyle,
+    borderColor: "var(--cube-green)",
+    backgroundColor: "rgba(34, 197, 94, 0.16)",
+  },
+  limit: {
+    ...baseBannerStyle,
+    borderColor: "var(--cube-red)",
+    backgroundColor: "rgba(239, 68, 68, 0.16)",
+  },
+};
+
+const badgeStyle = {
+  padding: "2px 7px",
+  borderRadius: "6px",
+  backgroundColor: "var(--bg-card)",
+  border: "1px solid var(--border-color)",
+  color: "var(--text-main)",
+};
+
+const controlsRowStyle = {
+  display: "flex",
+  gap: "6px",
+  flexWrap: "wrap",
+};
+
+const smallBtnStyle = {
+  padding: "5px 10px",
+  fontFamily: "var(--font-mono)",
+  fontSize: "0.78rem",
+  fontWeight: 600,
+  color: "var(--text-main)",
+  backgroundColor: "var(--bg-stage)",
+  border: "1px solid var(--border-color)",
+  borderRadius: "6px",
+  cursor: "pointer",
+};
+
+const logBoxStyle = {
+  display: "flex",
+  flexDirection: "column",
+  gap: "4px",
+  padding: "8px 10px",
+  backgroundColor: "var(--bg-stage)",
+  border: "1px solid var(--border-color)",
+  borderRadius: "8px",
+  fontFamily: "var(--font-mono)",
+  fontSize: "0.76rem",
+};
+
+function formatEventSummary(ev) {
+  if (!ev) return "";
+  if (ev.type === "backtrack") {
+    return `BACKTRACK ${ev.move} -> undo with ${ev.inverse}`;
+  }
+  if (ev.type === "push") {
+    return `TRY ${ev.move} (depth ${ev.depth})`;
+  }
+  if (ev.type === "solved") {
+    return `SOLVED at depth ${ev.depth}`;
+  }
+  if (ev.type === "limit") {
+    return `LIMIT (${ev.reason || "stopped"})`;
+  }
+  return ev.type;
+}
+
+function DfsView({ events = [], stepIndex = null, stepDelayMs = 450 }) {
+  const [localIndex, setLocalIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+
+  // Reset playback when a new DFS run arrives
+  useEffect(() => {
+    setLocalIndex(0);
+    setIsPlaying(events && events.length > 1 && stepIndex === null);
+  }, [events, stepIndex]);
+
+  // Step through DFS push and backtrack events while playing
+  useEffect(() => {
+    if (!isPlaying || stepIndex !== null || !events || events.length === 0) {
+      return;
+    }
+
+    if (localIndex >= events.length - 1) {
+      setIsPlaying(false);
+      return;
+    }
+
+    const timerId = setTimeout(() => {
+      setLocalIndex((prev) => Math.min(prev + 1, events.length - 1));
+    }, stepDelayMs);
+
+    return () => clearTimeout(timerId);
+  }, [isPlaying, localIndex, events, stepIndex, stepDelayMs]);
+
   if (!events || events.length === 0) {
     return (
       <div style={containerStyle}>
-        <p>Run the DFS solver to see its search stack and depth changes.</p>
+        <p>Run the DFS solver to see its search stack and backtracking steps.</p>
       </div>
     );
   }
 
-  const safeIndex =
-    stepIndex === null
-      ? events.length - 1
-      : Math.max(0, Math.min(stepIndex, events.length - 1));
+  const rawIndex = stepIndex === null ? localIndex : stepIndex;
+  const safeIndex = Math.max(0, Math.min(rawIndex, events.length - 1));
   const currentEvent = events[safeIndex];
   const stackItems = currentEvent && Array.isArray(currentEvent.stack) ? currentEvent.stack : [];
-  const depth = currentEvent && typeof currentEvent.depth === "number" ? currentEvent.depth : stackItems.length;
+  const depth =
+    currentEvent && typeof currentEvent.depth === "number" ? currentEvent.depth : stackItems.length;
+
+  // Count how many backtracks have happened up to the current step
+  let backtrackCount = 0;
+  for (let i = 0; i <= safeIndex; i++) {
+    if (events[i] && events[i].type === "backtrack") {
+      backtrackCount += 1;
+    }
+  }
 
   // Show the deepest move (top of DFS stack) first
   const topToBottom = [...stackItems].reverse();
+  const recentTrail = events.slice(Math.max(0, safeIndex - 3), safeIndex + 1);
+  const bannerStyle =
+    (currentEvent && bannerStylesByType[currentEvent.type]) || baseBannerStyle;
+
+  function handleTogglePlay() {
+    if (localIndex >= events.length - 1) {
+      setLocalIndex(0);
+      setIsPlaying(true);
+    } else {
+      setIsPlaying((prev) => !prev);
+    }
+  }
 
   return (
     <div style={containerStyle}>
@@ -73,8 +214,69 @@ function DfsView({ events = [], stepIndex = null }) {
         <span>
           Step {safeIndex + 1} / {events.length}
         </span>
-        <span>Depth: {depth}</span>
+        <span>
+          Depth: {depth} | Backtracks: {backtrackCount}
+        </span>
       </div>
+
+      {/* Highlight push vs backtrack vs solved vs limit */}
+      {currentEvent && (
+        <div key={`dfs-${safeIndex}`} style={bannerStyle} aria-live="polite">
+          {currentEvent.type === "backtrack" ? (
+            <>
+              <span>
+                BACKTRACK <span style={badgeStyle}>{currentEvent.move}</span>
+              </span>
+              <span>&rarr;</span>
+              <span>
+                UNDO <span style={badgeStyle}>{currentEvent.inverse}</span>
+              </span>
+            </>
+          ) : (
+            <span>{formatEventSummary(currentEvent)}</span>
+          )}
+        </div>
+      )}
+
+      {stepIndex === null && (
+        <div style={controlsRowStyle}>
+          <button type="button" style={smallBtnStyle} onClick={handleTogglePlay}>
+            {isPlaying ? "Pause" : "Play"}
+          </button>
+          <button
+            type="button"
+            style={smallBtnStyle}
+            disabled={safeIndex <= 0}
+            onClick={() => {
+              setIsPlaying(false);
+              setLocalIndex((prev) => Math.max(prev - 1, 0));
+            }}
+          >
+            Prev
+          </button>
+          <button
+            type="button"
+            style={smallBtnStyle}
+            disabled={safeIndex >= events.length - 1}
+            onClick={() => {
+              setIsPlaying(false);
+              setLocalIndex((prev) => Math.min(prev + 1, events.length - 1));
+            }}
+          >
+            Next
+          </button>
+          <button
+            type="button"
+            style={smallBtnStyle}
+            onClick={() => {
+              setIsPlaying(false);
+              setLocalIndex(0);
+            }}
+          >
+            Reset
+          </button>
+        </div>
+      )}
 
       <div style={stackBoxStyle} aria-label="DFS search stack">
         {topToBottom.length === 0 ? (
@@ -93,6 +295,25 @@ function DfsView({ events = [], stepIndex = null }) {
             );
           })
         )}
+      </div>
+
+      {/* Short trail of recent push and backtrack steps */}
+      <div style={logBoxStyle} aria-label="Recent DFS steps">
+        {recentTrail.map((ev) => (
+          <div
+            key={ev.step}
+            style={{
+              color:
+                ev.type === "backtrack"
+                  ? "var(--cube-orange)"
+                  : ev.type === "solved"
+                    ? "var(--cube-green)"
+                    : "var(--text-muted)",
+            }}
+          >
+            #{ev.step}: {formatEventSummary(ev)}
+          </div>
+        ))}
       </div>
     </div>
   );
