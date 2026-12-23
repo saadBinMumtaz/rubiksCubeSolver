@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 const STICKER_COLORS = {
   W: 0xf8fafc,
@@ -135,6 +136,16 @@ function Cube3d({ cubeState, size = 3 }) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(renderer.domElement);
 
+    // Allow the user to drag with the mouse to rotate the view around the cube
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.enablePan = false;
+    controls.minDistance = activeSize * 1.3;
+    controls.maxDistance = activeSize * 5;
+    controls.target.set(0, 0, 0);
+    controls.update();
+
     // Basic lighting
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
     scene.add(ambientLight);
@@ -151,6 +162,7 @@ function Cube3d({ cubeState, size = 3 }) {
     let frameId = 0;
     function animate() {
       frameId = requestAnimationFrame(animate);
+      controls.update();
       renderer.render(scene, camera);
     }
     animate();
@@ -168,6 +180,7 @@ function Cube3d({ cubeState, size = 3 }) {
     return () => {
       cancelAnimationFrame(frameId);
       window.removeEventListener("resize", handleResize);
+      controls.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
@@ -178,7 +191,13 @@ function Cube3d({ cubeState, size = 3 }) {
   return (
     <div
       ref={mountRef}
-      style={{ width: "100%", height: "380px", borderRadius: "8px", overflow: "hidden" }}
+      style={{
+        width: "100%",
+        height: "380px",
+        borderRadius: "8px",
+        overflow: "hidden",
+        cursor: "grab",
+      }}
     />
   );
 }
