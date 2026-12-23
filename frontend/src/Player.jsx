@@ -6,6 +6,9 @@ function Player({
   method,
   isPlaying = false,
   onTogglePlay,
+  onPrevStep,
+  onNextStep,
+  onSelectStep,
 }) {
   if (!status) {
     return <p>Run a solver to see the solution moves.</p>;
@@ -34,10 +37,26 @@ function Player({
       <div className="btn-row">
         <button
           type="button"
+          className="action-btn"
+          disabled={currentStep <= 0}
+          onClick={onPrevStep}
+        >
+          Prev
+        </button>
+        <button
+          type="button"
           className="action-btn primary"
           onClick={onTogglePlay}
         >
           {isPlaying ? "Pause" : currentStep >= moves.length ? "Replay" : "Play"}
+        </button>
+        <button
+          type="button"
+          className="action-btn"
+          disabled={currentStep >= moves.length}
+          onClick={onNextStep}
+        >
+          Next
         </button>
       </div>
 
@@ -52,9 +71,14 @@ function Player({
           }
 
           return (
-            <span key={`${stepNumber}-${move}`} className={chipClass}>
+            <button
+              key={`${stepNumber}-${move}`}
+              type="button"
+              className={chipClass}
+              onClick={() => onSelectStep && onSelectStep(stepNumber)}
+            >
               <small>{stepNumber}.</small> {move}
-            </span>
+            </button>
           );
         })}
       </div>

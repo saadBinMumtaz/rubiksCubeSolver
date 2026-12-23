@@ -282,6 +282,7 @@ p {
   background-color: var(--bg-stage);
   border: 1px solid var(--border-color);
   border-radius: 6px;
+  cursor: pointer;
 }
 
 .move-chip small {

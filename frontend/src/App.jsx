@@ -131,6 +131,24 @@ function App() {
     setIsPlaying(true);
   }
 
+  // Step backward by one move in the solution
+  function handlePrevStep() {
+    setIsPlaying(false);
+    jumpToStep(currentStep - 1);
+  }
+
+  // Step forward by one move in the solution
+  function handleNextStep() {
+    setIsPlaying(false);
+    jumpToStep(currentStep + 1);
+  }
+
+  // Jump directly to a clicked move step
+  function handleSelectStep(stepNumber) {
+    setIsPlaying(false);
+    jumpToStep(stepNumber);
+  }
+
   // Ask the backend for a new scrambled cube
   async function handleScramble() {
     setIsBusy(true);
@@ -284,6 +302,9 @@ function App() {
               method={solveResult ? solveResult.method : ""}
               isPlaying={isPlaying}
               onTogglePlay={handleTogglePlay}
+              onPrevStep={handlePrevStep}
+              onNextStep={handleNextStep}
+              onSelectStep={handleSelectStep}
             />
           </section>
 
