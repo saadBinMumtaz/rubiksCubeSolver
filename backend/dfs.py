@@ -44,6 +44,19 @@ def isUselessMove(prevMove, nextMove):
     return False
 
 
+# Record a DFS search step (push, backtrack, solved, or limit)
+def addDfsEvent(events, eventType, move, depth, pathStack, inverse=None, reason=None):
+    events.append({
+        "step": len(events) + 1,
+        "type": eventType,
+        "move": move,
+        "inverse": inverse,
+        "depth": depth,
+        "reason": reason,
+        "stack": pathStack.toList(),
+    })
+
+
 # Solve a cube with depth-limited DFS, backtracking, and time/state limits
 def solveDfs(
     cube,
@@ -72,6 +85,7 @@ def solveDfs(
 
     allowedMoves = getAllowedMoves(size)
     pathStack = Stack()
+    events = []
     explored = [1]
     stopReason = [None]
 
@@ -80,6 +94,8 @@ def solveDfs(
             return False
 
         if isSolved(workCube):
+            lastMove = None if pathStack.isEmpty() else pathStack.peek()
+            addDfsEvent(events, "solved", lastMove, depth, pathStack)
             return True
 
         if depth >= maxDepth:
@@ -93,22 +109,27 @@ def solveDfs(
 
             if explored[0] >= maxStates:
                 stopReason[0] = "state_limit"
+                addDfsEvent(events, "limit", move, depth, pathStack, reason="state_limit")
                 return False
 
             if (time.perf_counter() - startTime) >= maxSeconds:
                 stopReason[0] = "time_limit"
+                addDfsEvent(events, "limit", move, depth, pathStack, reason="time_limit")
                 return False
 
             applyMove(workCube, move)
             pathStack.push(move)
             explored[0] += 1
+            addDfsEvent(events, "push", move, depth + 1, pathStack)
 
             if search(depth + 1):
                 return True
 
             # Backtrack: pop the move and undo it on the cube
             lastMove = pathStack.pop()
-            applyMove(workCube, getInverseMove(lastMove))
+            inverseMove = getInverseMove(lastMove)
+            applyMove(workCube, inverseMove)
+            addDfsEvent(events, "backtrack", lastMove, depth, pathStack, inverse=inverseMove)
 
             if stopReason[0] is not None:
                 return False
@@ -127,7 +148,7 @@ def solveDfs(
 
     return {
         "moves": pathStack.toList() if found else [],
-        "events": [],
+        "events": events,
         "explored": explored[0],
         "seconds": elapsed,
         "status": status,
@@ -184,9 +205,16 @@ if __name__ == "__main__":
     stateLimitRes = solveDfs(deepCube, maxDepth=4, maxStates=25)
     assert stateLimitRes["status"] == "state_limit"
     assert stateLimitRes["explored"] == 25
+    assert any(ev["type"] == "limit" for ev in stateLimitRes["events"])
 
     # Check time limit stop condition
     timeLimitRes = solveDfs(deepCube, maxDepth=4, maxSeconds=0.0, maxStates=200000)
     assert timeLimitRes["status"] == "time_limit"
 
-    print("DFS pruning and limit checks OK")
+    # Check push, backtrack, and solved events on a solved search
+    eventTypes = [ev["type"] for ev in res3["events"]]
+    assert "push" in eventTypes
+    assert "backtrack" in eventTypes
+    assert eventTypes[-1] == "solved"
+
+    print("DFS pruning, limit, and event checks OK")
