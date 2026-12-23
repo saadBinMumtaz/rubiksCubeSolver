@@ -273,6 +273,21 @@ def parseMove(moveText):
     return layer, face, suffix
 
 
+# Return the inverse of a move string (e.g. "R" -> "R'", "R'" -> "R", "R2" -> "R2")
+def getInverseMove(moveText):
+    layer, face, suffix = parseMove(moveText)
+    prefix = "" if layer == 1 else str(layer)
+
+    if suffix == "":
+        newSuffix = "'"
+    elif suffix == "'":
+        newSuffix = ""
+    else:
+        newSuffix = "2"
+
+    return prefix + face + newSuffix
+
+
 # Apply one move string to the cube
 def applyMove(cube, moveText):
     layer, face, suffix = parseMove(moveText)
@@ -343,5 +358,19 @@ if __name__ == "__main__":
     solved4 = createSolvedCube(4)
     applyMoves(cube4, "R 2R U2 2U' 2U U2 2R' R'")
     assert cube4 == solved4
+
+    # Check move inverse for outer and inner moves
+    assert getInverseMove("R") == "R'"
+    assert getInverseMove("R'") == "R"
+    assert getInverseMove("R2") == "R2"
+    assert getInverseMove("2U") == "2U'"
+    assert getInverseMove("2U'") == "2U"
+    assert getInverseMove("2F2") == "2F2"
+
+    for testMove in ["U", "R'", "F2", "2R", "2D'", "2L2"]:
+        cubeCheck = createSolvedCube(4)
+        applyMove(cubeCheck, testMove)
+        applyMove(cubeCheck, getInverseMove(testMove))
+        assert cubeCheck == solved4
 
     print("All moves and parser checks OK")
