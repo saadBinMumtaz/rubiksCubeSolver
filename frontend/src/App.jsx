@@ -16,6 +16,7 @@ function App() {
   const [solveStartCube, setSolveStartCube] = useState(null);
   const [currentStep, setCurrentStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState(600);
   const [isBusy, setIsBusy] = useState(false);
   const [errorText, setErrorText] = useState("");
 
@@ -109,10 +110,10 @@ function App() {
 
     const timer = setTimeout(() => {
       jumpToStep(currentStep + 1);
-    }, 600);
+    }, playbackSpeed);
 
     return () => clearTimeout(timer);
-  }, [isPlaying, currentStep, solveResult, solveStartCube]);
+  }, [isPlaying, currentStep, solveResult, solveStartCube, playbackSpeed]);
 
   // Toggle between Play, Pause, and Replay from the start
   async function handleTogglePlay() {
@@ -301,6 +302,8 @@ function App() {
               status={solveResult ? solveResult.status : ""}
               method={solveResult ? solveResult.method : ""}
               isPlaying={isPlaying}
+              speed={playbackSpeed}
+              onChangeSpeed={setPlaybackSpeed}
               onTogglePlay={handleTogglePlay}
               onPrevStep={handlePrevStep}
               onNextStep={handleNextStep}

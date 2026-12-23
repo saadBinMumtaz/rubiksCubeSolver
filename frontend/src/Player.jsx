@@ -1,3 +1,10 @@
+// Speed presets for playback (milliseconds between moves)
+const SPEED_OPTIONS = [
+  { label: "0.5x", ms: 1200 },
+  { label: "1x", ms: 600 },
+  { label: "2x", ms: 300 },
+];
+
 // Shows the solution move list and playback controls
 function Player({
   moves = [],
@@ -5,6 +12,8 @@ function Player({
   status,
   method,
   isPlaying = false,
+  speed = 600,
+  onChangeSpeed,
   onTogglePlay,
   onPrevStep,
   onNextStep,
@@ -58,6 +67,24 @@ function Player({
         >
           Next
         </button>
+      </div>
+
+      <div className="speed-row" role="group" aria-label="Playback speed">
+        <span className="speed-label">Speed:</span>
+        {SPEED_OPTIONS.map((opt) => {
+          const isActive = speed === opt.ms;
+          return (
+            <button
+              key={opt.label}
+              type="button"
+              className={isActive ? "speed-btn active" : "speed-btn"}
+              aria-pressed={isActive}
+              onClick={() => onChangeSpeed && onChangeSpeed(opt.ms)}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
       </div>
 
       <div className="move-list" aria-label="Solution moves">
