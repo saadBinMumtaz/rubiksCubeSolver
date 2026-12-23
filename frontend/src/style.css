@@ -92,10 +92,15 @@ p {
   border-radius: 8px;
 }
 
-/* Cube size picker buttons in the header */
-.size-picker {
+/* Cube size and solver picker buttons */
+.size-picker,
+.solver-picker {
   display: flex;
   gap: 8px;
+}
+
+.solver-picker .size-btn {
+  flex: 1;
 }
 
 .size-btn {

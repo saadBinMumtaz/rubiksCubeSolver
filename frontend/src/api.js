@@ -55,3 +55,11 @@ export function scrambleCube(size = 3, length) {
     body: JSON.stringify(body),
   });
 }
+
+// Ask the backend to solve the cube with "bfs", "dfs", or "reverse"
+export function solveCube(cube, method = "bfs", historyMoves = []) {
+  return sendRequest("/cube/solve", {
+    method: "POST",
+    body: JSON.stringify({ cube, method, historyMoves }),
+  });
+}

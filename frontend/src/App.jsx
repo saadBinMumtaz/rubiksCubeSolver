@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
-import { checkHealth, createCube, scrambleCube } from "./api.js";
+import { checkHealth, createCube, scrambleCube, solveCube } from "./api.js";
 import Cube3d from "./Cube3d.jsx";
-import Picker from "./Picker.jsx";
+import Picker, { SolverPicker } from "./Picker.jsx";
 
 // Main layout for the CubeMaster web app
 function App() {
-  // Default to a standard 3x3 cube
+  // Default to a standard 3x3 cube and BFS solver
   const [cubeSize, setCubeSize] = useState(3);
+  const [solverMethod, setSolverMethod] = useState("bfs");
   const [cubeState, setCubeState] = useState(null);
   const [apiStatus, setApiStatus] = useState("checking");
   const [scrambleMoves, setScrambleMoves] = useState([]);
+  const [solveResult, setSolveResult] = useState(null);
   const [isBusy, setIsBusy] = useState(false);
   const [errorText, setErrorText] = useState("");
 
@@ -38,6 +40,7 @@ function App() {
   useEffect(() => {
     let active = true;
     setScrambleMoves([]);
+    setSolveResult(null);
     setErrorText("");
 
     createCube(cubeSize)
@@ -64,6 +67,7 @@ function App() {
   async function handleScramble() {
     setIsBusy(true);
     setErrorText("");
+    setSolveResult(null);
 
     try {
       const data = await scrambleCube(cubeSize);
@@ -83,6 +87,7 @@ function App() {
     setIsBusy(true);
     setErrorText("");
     setScrambleMoves([]);
+    setSolveResult(null);
 
     try {
       const data = await createCube(cubeSize);
@@ -92,6 +97,27 @@ function App() {
       // Fall back to the local solved sample cube if the backend is offline
       setCubeState(null);
       setApiStatus("offline");
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  // Run the selected solver (BFS, DFS, or Reverse) on the current cube
+  async function handleSolve() {
+    if (!cubeState) {
+      setErrorText("Backend must be online to solve.");
+      return;
+    }
+
+    setIsBusy(true);
+    setErrorText("");
+
+    try {
+      const result = await solveCube(cubeState, solverMethod, scrambleMoves);
+      setSolveResult(result);
+      setApiStatus("online");
+    } catch (err) {
+      setErrorText(err.message || "Could not solve cube.");
     } finally {
       setIsBusy(false);
     }
@@ -127,6 +153,7 @@ function App() {
         <aside className="side-panel">
           <section className="panel-card">
             <h2>Controls</h2>
+            <SolverPicker method={solverMethod} onChange={setSolverMethod} />
             <div className="btn-row">
               <button
                 type="button"
@@ -144,11 +171,27 @@ function App() {
               >
                 Reset
               </button>
+              <button
+                type="button"
+                className="action-btn primary"
+                disabled={isBusy}
+                onClick={handleSolve}
+              >
+                Solve
+              </button>
             </div>
             {errorText && <p className="error-text">{errorText}</p>}
             {scrambleMoves.length > 0 && (
               <p className="scramble-text">
                 Scramble ({scrambleMoves.length}): {scrambleMoves.join(" ")}
+              </p>
+            )}
+            {solveResult && (
+              <p className="scramble-text">
+                {solveResult.method.toUpperCase()} ({solveResult.status}):{" "}
+                {solveResult.moves.length > 0
+                  ? solveResult.moves.join(" ")
+                  : "No moves"}
               </p>
             )}
           </section>
