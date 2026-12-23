@@ -1,5 +1,26 @@
+import { useEffect } from "react";
+
 const FACES = ["U", "R", "F", "D", "L", "B"];
 const SUFFIXES = ["", "'", "2"];
+
+// Map a keyboard event to a move string like "R" or "R'" (Shift = prime)
+function getMoveFromKeyEvent(event) {
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    return null;
+  }
+
+  const tag = event.target && event.target.tagName ? event.target.tagName.toUpperCase() : "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+    return null;
+  }
+
+  const key = event.key.toUpperCase();
+  if (!FACES.includes(key)) {
+    return null;
+  }
+
+  return event.shiftKey ? key + "'" : key;
+}
 
 // Build the list of move labels for a layer (1 = outer, 2 = inner slice)
 function buildLayerMoves(layer) {
@@ -41,7 +62,7 @@ const buttonStyle = {
   cursor: "pointer",
 };
 
-// Manual move buttons for outer faces (and inner layers on 4x4 / 5x5)
+// Manual move buttons and keyboard shortcuts for outer and inner turns
 function Controls({ size = 3, onMove, disabled = false }) {
   const outerMoves = buildLayerMoves(1);
   const innerMoves = size >= 4 ? buildLayerMoves(2) : [];
@@ -51,6 +72,26 @@ function Controls({ size = 3, onMove, disabled = false }) {
       onMove(move);
     }
   }
+
+  // Listen for U, R, F, D, L, B key presses (hold Shift for prime turn)
+  useEffect(() => {
+    function handleKeyDown(event) {
+      if (disabled || !onMove) {
+        return;
+      }
+
+      const move = getMoveFromKeyEvent(event);
+      if (move) {
+        event.preventDefault();
+        onMove(move);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [disabled, onMove]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
@@ -97,6 +138,9 @@ function Controls({ size = 3, onMove, disabled = false }) {
           </div>
         </div>
       )}
+      <p style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+        Keyboard: U R F D L B (hold Shift for prime &apos;)
+      </p>
     </div>
   );
 }
