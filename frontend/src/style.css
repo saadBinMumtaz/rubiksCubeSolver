@@ -253,6 +253,15 @@ p {
   color: var(--cube-red);
 }
 
+.limit-banner {
+  font-size: 0.85rem;
+  color: var(--cube-yellow);
+  background-color: var(--bg-stage);
+  border: 1px solid var(--cube-yellow);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
 /* Solution move list and playback controls */
 .player-box {
   display: flex;

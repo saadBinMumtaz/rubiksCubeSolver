@@ -7,6 +7,25 @@ import QueueView from "./QueueView.jsx";
 import TreeView from "./TreeView.jsx";
 import VisitedView from "./VisitedView.jsx";
 
+// Build a plain-English message when BFS or DFS stops at a limit
+function getLimitMessage(result) {
+  if (!result || result.status === "solved") {
+    return "";
+  }
+
+  const label = result.method ? result.method.toUpperCase() : "Search";
+  if (result.status === "time_limit") {
+    return `${label} stopped at the time limit (${result.seconds}s, ${result.explored} states explored).`;
+  }
+  if (result.status === "state_limit") {
+    return `${label} stopped at the state limit (${result.explored} states explored in ${result.seconds}s).`;
+  }
+  if (result.status === "depth_limit") {
+    return `${label} reached its depth limit (${result.explored} states explored in ${result.seconds}s).`;
+  }
+  return `${label} stopped with status "${result.status}" (${result.explored} states explored).`;
+}
+
 // Main layout for the CubeMaster web app
 function App() {
   // Default to a standard 3x3 cube and BFS solver
@@ -287,6 +306,9 @@ function App() {
               </button>
             </div>
             {errorText && <p className="error-text">{errorText}</p>}
+            {solveResult && solveResult.status !== "solved" && (
+              <p className="limit-banner">{getLimitMessage(solveResult)}</p>
+            )}
             {scrambleMoves.length > 0 && (
               <p className="scramble-text">
                 Scramble ({scrambleMoves.length}): {scrambleMoves.join(" ")}
