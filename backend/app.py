@@ -1,3 +1,5 @@
+import random
+
 from flask import Flask, jsonify, request
 
 from backend.cube import FACE_ORDER, createSolvedCube
@@ -6,6 +8,16 @@ from backend.state import copyCube, getStateKey, isSolved
 
 # Supported cube sizes in CubeMaster
 ALLOWED_SIZES = [2, 3, 4, 5]
+
+# Maximum generated scramble length for each cube size (from project plan)
+SCRAMBLE_LIMITS = {
+    2: 20,
+    3: 20,
+    4: 40,
+    5: 40,
+}
+
+MOVE_SUFFIXES = ["", "'", "2"]
 
 # Create the Flask web server for CubeMaster
 app = Flask(__name__)
@@ -110,6 +122,57 @@ def moveCube():
         "cube": nextCube,
         "stateKey": getStateKey(nextCube),
         "solved": isSolved(nextCube),
+    }), 200
+
+
+# Build a random scramble without repeating the same face twice in a row
+def generateScramble(size, length):
+    moves = []
+    lastFace = ""
+    layers = [1, 2] if size >= 4 else [1]
+
+    for step in range(length):
+        face = random.choice(FACE_ORDER)
+        while face == lastFace:
+            face = random.choice(FACE_ORDER)
+
+        layer = random.choice(layers)
+        suffix = random.choice(MOVE_SUFFIXES)
+        moveText = f"{face}{suffix}" if layer == 1 else f"{layer}{face}{suffix}"
+        moves.append(moveText)
+        lastFace = face
+
+    return moves
+
+
+# Create a scrambled cube within the allowed scramble limit for its size
+@app.route("/cube/scramble", methods=["POST"])
+def scrambleCubeRoute():
+    data = request.get_json(silent=True) or {}
+    size = data.get("size", 3)
+
+    if isinstance(size, bool) or not isinstance(size, int) or size not in ALLOWED_SIZES:
+        return jsonify({"error": "Cube size must be 2, 3, 4, or 5"}), 400
+
+    limit = SCRAMBLE_LIMITS[size]
+    length = data.get("length", limit)
+
+    if isinstance(length, bool) or not isinstance(length, int) or length < 1 or length > limit:
+        return jsonify({"error": f"Scramble length for {size}x{size} must be 1 to {limit}"}), 400
+
+    cube = createSolvedCube(size)
+    moves = generateScramble(size, length)
+    for move in moves:
+        applyMove(cube, move)
+
+    return jsonify({
+        "size": size,
+        "cube": cube,
+        "moves": moves,
+        "length": len(moves),
+        "limit": limit,
+        "stateKey": getStateKey(cube),
+        "solved": isSolved(cube),
     }), 200
 
 
