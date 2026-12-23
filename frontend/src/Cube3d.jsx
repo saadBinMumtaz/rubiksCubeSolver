@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 const STICKER_COLORS = {
   W: 0xf8fafc,
@@ -11,6 +12,84 @@ const STICKER_COLORS = {
 };
 
 const BODY_COLOR = 0x1f2937;
+const TURN_DURATION_MS = 260;
+
+// Axis, clockwise direction, and outer side for each of the 6 faces
+const FACE_TURN_INFO = {
+  U: { axis: "y", dir: -1, highSide: true },
+  D: { axis: "y", dir: 1, highSide: false },
+  R: { axis: "x", dir: -1, highSide: true },
+  L: { axis: "x", dir: 1, highSide: false },
+  F: { axis: "z", dir: -1, highSide: true },
+  B: { axis: "z", dir: 1, highSide: false },
+};
+
+// Parse an outer or inner layer move like "U", "R'", "F2", "2R", or "2U'"
+function parseMoveTurn(moveText, size) {
+  if (!moveText || typeof moveText !== "string") {
+    return null;
+  }
+
+  const text = moveText.trim();
+  if (text === "") {
+    return null;
+  }
+
+  // Optional leading digit selects an inner layer (e.g. "2R" means layer 2)
+  let layer = 1;
+  let rest = text;
+  if (text[0] >= "0" && text[0] <= "9") {
+    layer = parseInt(text[0], 10);
+    rest = text.slice(1);
+  }
+
+  // Layer 1 is the outer face; inner layers must stay between 2 and size - 1
+  if (layer < 1 || layer > size - 1) {
+    return null;
+  }
+
+  const face = rest[0];
+  const suffix = rest.slice(1);
+  const info = FACE_TURN_INFO[face];
+
+  if (!info) {
+    return null;
+  }
+
+  let angle = info.dir * (Math.PI / 2);
+  if (suffix === "'") {
+    angle = -angle;
+  } else if (suffix === "2") {
+    angle = info.dir * Math.PI;
+  } else if (suffix !== "") {
+    return null;
+  }
+
+  // Depth 0 is the outer face; depth 1 is the second layer from that face
+  const depth = layer - 1;
+  const layerIndex = info.highSide ? size - 1 - depth : depth;
+
+  return {
+    moveText: text,
+    axis: info.axis,
+    layer,
+    layerIndex,
+    angle,
+    duration: suffix === "2" ? TURN_DURATION_MS * 1.4 : TURN_DURATION_MS,
+  };
+}
+
+// Check if a cubie belongs to the slice being turned
+function isCubieInLayer(cubie, axis, layerIndex) {
+  const grid = cubie.userData;
+  if (!grid) {
+    return false;
+  }
+  if (axis === "x") return grid.ix === layerIndex;
+  if (axis === "y") return grid.iy === layerIndex;
+  if (axis === "z") return grid.iz === layerIndex;
+  return false;
+}
 
 // Make a default solved cube state if none is passed in yet
 function makeSampleCube(size) {
@@ -97,6 +176,7 @@ function buildCubeGroup(cubeState) {
 
         const cubie = new THREE.Mesh(cubieGeometry, materials);
         cubie.position.set(ix - offset, iy - offset, iz - offset);
+        cubie.userData = { ix, iy, iz };
         group.add(cubie);
       }
     }
@@ -105,35 +185,69 @@ function buildCubeGroup(cubeState) {
   return group;
 }
 
-// 3D canvas that draws the cube and colors its stickers from cubeState
-function Cube3d({ cubeState, size = 3 }) {
+// 3D canvas that draws the cube, rotates with mouse, and animates turns
+function Cube3d({ cubeState, size = 3, activeMove = null, onMoveDone = null }) {
   const mountRef = useRef(null);
+  const sceneRef = useRef(null);
+  const cameraRef = useRef(null);
+  const controlsRef = useRef(null);
+  const cubeGroupRef = useRef(null);
+  const turnAnimRef = useRef(null);
+  const onMoveDoneRef = useRef(onMoveDone);
 
+  onMoveDoneRef.current = onMoveDone;
+
+  // Finish any running turn animation and move cubies back to cubeGroup
+  function finishTurnAnimation() {
+    const anim = turnAnimRef.current;
+    if (!anim) {
+      return;
+    }
+
+    anim.pivot.rotation[anim.axis] = anim.angle;
+    anim.pivot.updateMatrixWorld(true);
+
+    for (let i = 0; i < anim.cubies.length; i++) {
+      anim.cubeGroup.attach(anim.cubies[i]);
+    }
+    anim.cubeGroup.remove(anim.pivot);
+    turnAnimRef.current = null;
+
+    if (onMoveDoneRef.current) {
+      onMoveDoneRef.current(anim.moveText);
+    }
+  }
+
+  // Set up the 3D scene, camera, lighting, and mouse controls once
   useEffect(() => {
     const container = mountRef.current;
     if (!container) {
       return;
     }
 
-    const activeState = cubeState || makeSampleCube(size);
-    const activeSize = activeState.U.length;
-
     const width = container.clientWidth || 500;
     const height = container.clientHeight || 380;
 
-    // Set up scene, camera, and renderer
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x111827);
+    sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    const dist = activeSize * 2.1;
-    camera.position.set(dist, dist * 0.85, dist * 1.15);
-    camera.lookAt(0, 0, 0);
+    cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(renderer.domElement);
+
+    // Allow the user to drag with the mouse to rotate the view around the cube
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.enablePan = false;
+    controls.target.set(0, 0, 0);
+    controls.update();
+    controlsRef.current = controls;
 
     // Basic lighting
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
@@ -143,17 +257,26 @@ function Cube3d({ cubeState, size = 3 }) {
     dirLight.position.set(5, 8, 6);
     scene.add(dirLight);
 
-    // Add the colored cube to the scene
-    const cubeGroup = buildCubeGroup(activeState);
-    scene.add(cubeGroup);
-
-    // Render loop
+    // Render loop also steps any active face turn animation
     let frameId = 0;
-    function animate() {
+    function animate(now) {
       frameId = requestAnimationFrame(animate);
+
+      const anim = turnAnimRef.current;
+      if (anim) {
+        const elapsed = now - anim.startTime;
+        const progress = Math.min(elapsed / anim.duration, 1);
+        anim.pivot.rotation[anim.axis] = anim.angle * progress;
+
+        if (progress >= 1) {
+          finishTurnAnimation();
+        }
+      }
+
+      controls.update();
       renderer.render(scene, camera);
     }
-    animate();
+    frameId = requestAnimationFrame(animate);
 
     // Update camera and renderer on resize
     function handleResize() {
@@ -168,17 +291,103 @@ function Cube3d({ cubeState, size = 3 }) {
     return () => {
       cancelAnimationFrame(frameId);
       window.removeEventListener("resize", handleResize);
+      turnAnimRef.current = null;
+      controls.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
       renderer.dispose();
     };
+  }, []);
+
+  // Rebuild the 3D cube mesh whenever the cube state or size changes
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    if (!scene || !camera || !controls) {
+      return;
+    }
+
+    const activeState = cubeState || makeSampleCube(size);
+    const activeSize = activeState.U.length;
+
+    // Clear any in-progress turn before replacing the cube
+    turnAnimRef.current = null;
+    if (cubeGroupRef.current) {
+      scene.remove(cubeGroupRef.current);
+    }
+
+    const cubeGroup = buildCubeGroup(activeState);
+    scene.add(cubeGroup);
+    cubeGroupRef.current = cubeGroup;
+
+    // Adjust zoom distance when cube size changes
+    const prevSize = scene.userData.cubeSize;
+    if (prevSize !== activeSize) {
+      const dist = activeSize * 2.1;
+      camera.position.set(dist, dist * 0.85, dist * 1.15);
+      controls.minDistance = activeSize * 1.3;
+      controls.maxDistance = activeSize * 5;
+      controls.update();
+      scene.userData.cubeSize = activeSize;
+    }
   }, [cubeState, size]);
+
+  // Start a face turn animation when activeMove changes
+  useEffect(() => {
+    const cubeGroup = cubeGroupRef.current;
+    if (!activeMove || !cubeGroup) {
+      return;
+    }
+
+    const moveText = typeof activeMove === "string" ? activeMove : activeMove.move;
+    const activeSize = cubeState ? cubeState.U.length : size;
+    const turn = parseMoveTurn(moveText, activeSize);
+    if (!turn) {
+      return;
+    }
+
+    // Complete any earlier turn before starting the next one
+    finishTurnAnimation();
+
+    const pivot = new THREE.Group();
+    const cubies = [];
+
+    for (let i = 0; i < cubeGroup.children.length; i++) {
+      const child = cubeGroup.children[i];
+      if (isCubieInLayer(child, turn.axis, turn.layerIndex)) {
+        cubies.push(child);
+      }
+    }
+
+    cubeGroup.add(pivot);
+    for (let i = 0; i < cubies.length; i++) {
+      pivot.add(cubies[i]);
+    }
+
+    turnAnimRef.current = {
+      moveText: turn.moveText,
+      axis: turn.axis,
+      angle: turn.angle,
+      duration: turn.duration,
+      startTime: performance.now(),
+      cubeGroup,
+      pivot,
+      cubies,
+    };
+  }, [activeMove, cubeState, size]);
 
   return (
     <div
       ref={mountRef}
-      style={{ width: "100%", height: "380px", borderRadius: "8px", overflow: "hidden" }}
+      style={{
+        width: "100%",
+        height: "380px",
+        borderRadius: "8px",
+        overflow: "hidden",
+        cursor: "grab",
+      }}
     />
   );
 }
