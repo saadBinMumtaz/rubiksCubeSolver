@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { checkHealth, createCube } from "./api.js";
+import { checkHealth, createCube, scrambleCube } from "./api.js";
 import Cube3d from "./Cube3d.jsx";
 import Picker from "./Picker.jsx";
 
@@ -9,6 +9,9 @@ function App() {
   const [cubeSize, setCubeSize] = useState(3);
   const [cubeState, setCubeState] = useState(null);
   const [apiStatus, setApiStatus] = useState("checking");
+  const [scrambleMoves, setScrambleMoves] = useState([]);
+  const [isBusy, setIsBusy] = useState(false);
+  const [errorText, setErrorText] = useState("");
 
   // Check if the Flask backend is reachable when the page loads
   useEffect(() => {
@@ -34,6 +37,8 @@ function App() {
   // Load a solved cube from the API whenever the selected size changes
   useEffect(() => {
     let active = true;
+    setScrambleMoves([]);
+    setErrorText("");
 
     createCube(cubeSize)
       .then((data) => {
@@ -54,6 +59,43 @@ function App() {
       active = false;
     };
   }, [cubeSize]);
+
+  // Ask the backend for a new scrambled cube
+  async function handleScramble() {
+    setIsBusy(true);
+    setErrorText("");
+
+    try {
+      const data = await scrambleCube(cubeSize);
+      setCubeState(data.cube);
+      setScrambleMoves(data.moves);
+      setApiStatus("online");
+    } catch (err) {
+      setErrorText(err.message || "Could not scramble cube.");
+      setApiStatus("offline");
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  // Ask the backend for a fresh solved cube of the current size
+  async function handleReset() {
+    setIsBusy(true);
+    setErrorText("");
+    setScrambleMoves([]);
+
+    try {
+      const data = await createCube(cubeSize);
+      setCubeState(data.cube);
+      setApiStatus("online");
+    } catch {
+      // Fall back to the local solved sample cube if the backend is offline
+      setCubeState(null);
+      setApiStatus("offline");
+    } finally {
+      setIsBusy(false);
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -85,7 +127,30 @@ function App() {
         <aside className="side-panel">
           <section className="panel-card">
             <h2>Controls</h2>
-            <p>Scramble, reset, and solver buttons go here.</p>
+            <div className="btn-row">
+              <button
+                type="button"
+                className="action-btn primary"
+                disabled={isBusy}
+                onClick={handleScramble}
+              >
+                {isBusy ? "Working..." : "Scramble"}
+              </button>
+              <button
+                type="button"
+                className="action-btn"
+                disabled={isBusy}
+                onClick={handleReset}
+              >
+                Reset
+              </button>
+            </div>
+            {errorText && <p className="error-text">{errorText}</p>}
+            {scrambleMoves.length > 0 && (
+              <p className="scramble-text">
+                Scramble ({scrambleMoves.length}): {scrambleMoves.join(" ")}
+              </p>
+            )}
           </section>
 
           <section className="panel-card">

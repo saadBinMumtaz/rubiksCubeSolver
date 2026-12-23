@@ -198,3 +198,52 @@ p {
   grid-template-columns: repeat(3, 1fr);
   gap: 20px;
 }
+
+/* Action buttons inside the Controls panel */
+.btn-row {
+  display: flex;
+  gap: 10px;
+}
+
+.action-btn {
+  flex: 1;
+  padding: 10px 14px;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-main);
+  background-color: var(--bg-stage);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.action-btn:hover:not(:disabled) {
+  border-color: var(--accent-blue);
+}
+
+.action-btn.primary {
+  background-color: var(--accent-blue);
+  border-color: var(--accent-blue);
+}
+
+.action-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.scramble-text {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--text-main);
+  background-color: var(--bg-stage);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 8px 10px;
+  word-break: break-word;
+}
+
+.error-text {
+  font-size: 0.85rem;
+  color: var(--cube-red);
+}
