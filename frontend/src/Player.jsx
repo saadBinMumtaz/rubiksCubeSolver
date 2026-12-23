@@ -1,5 +1,12 @@
-// Shows the solution move list and highlights progress during playback
-function Player({ moves = [], currentStep = 0, status, method }) {
+// Shows the solution move list and playback controls
+function Player({
+  moves = [],
+  currentStep = 0,
+  status,
+  method,
+  isPlaying = false,
+  onTogglePlay,
+}) {
   if (!status) {
     return <p>Run a solver to see the solution moves.</p>;
   }
@@ -22,6 +29,16 @@ function Player({ moves = [], currentStep = 0, status, method }) {
         <span>
           {method ? method.toUpperCase() : ""} ({status})
         </span>
+      </div>
+
+      <div className="btn-row">
+        <button
+          type="button"
+          className="action-btn primary"
+          onClick={onTogglePlay}
+        >
+          {isPlaying ? "Pause" : currentStep >= moves.length ? "Replay" : "Play"}
+        </button>
       </div>
 
       <div className="move-list" aria-label="Solution moves">

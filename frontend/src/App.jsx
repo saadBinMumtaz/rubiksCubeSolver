@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { checkHealth, createCube, scrambleCube, solveCube } from "./api.js";
+import { applyCubeMoves, checkHealth, createCube, scrambleCube, solveCube } from "./api.js";
 import Cube3d from "./Cube3d.jsx";
 import Picker, { SolverPicker } from "./Picker.jsx";
 import Player from "./Player.jsx";
@@ -13,7 +13,9 @@ function App() {
   const [apiStatus, setApiStatus] = useState("checking");
   const [scrambleMoves, setScrambleMoves] = useState([]);
   const [solveResult, setSolveResult] = useState(null);
+  const [solveStartCube, setSolveStartCube] = useState(null);
   const [currentStep, setCurrentStep] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [errorText, setErrorText] = useState("");
 
@@ -43,7 +45,9 @@ function App() {
     let active = true;
     setScrambleMoves([]);
     setSolveResult(null);
+    setSolveStartCube(null);
     setCurrentStep(0);
+    setIsPlaying(false);
     setErrorText("");
 
     createCube(cubeSize)
@@ -66,12 +70,75 @@ function App() {
     };
   }, [cubeSize]);
 
+  // Apply the first `step` solution moves onto the starting cube
+  async function jumpToStep(step) {
+    if (!solveStartCube || !solveResult) {
+      return;
+    }
+
+    const clamped = Math.max(0, Math.min(step, solveResult.moves.length));
+    if (clamped === 0) {
+      setCubeState(solveStartCube);
+      setCurrentStep(0);
+      return;
+    }
+
+    try {
+      const data = await applyCubeMoves(
+        solveStartCube,
+        solveResult.moves.slice(0, clamped)
+      );
+      setCubeState(data.cube);
+      setCurrentStep(clamped);
+    } catch (err) {
+      setIsPlaying(false);
+      setErrorText(err.message || "Could not update playback step.");
+    }
+  }
+
+  // Advance playback automatically while Play is active
+  useEffect(() => {
+    if (!isPlaying || !solveResult || !solveStartCube) {
+      return;
+    }
+
+    if (currentStep >= solveResult.moves.length) {
+      setIsPlaying(false);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      jumpToStep(currentStep + 1);
+    }, 600);
+
+    return () => clearTimeout(timer);
+  }, [isPlaying, currentStep, solveResult, solveStartCube]);
+
+  // Toggle between Play, Pause, and Replay from the start
+  async function handleTogglePlay() {
+    if (!solveResult || solveResult.moves.length === 0) {
+      return;
+    }
+
+    if (isPlaying) {
+      setIsPlaying(false);
+      return;
+    }
+
+    if (currentStep >= solveResult.moves.length) {
+      await jumpToStep(0);
+    }
+    setIsPlaying(true);
+  }
+
   // Ask the backend for a new scrambled cube
   async function handleScramble() {
     setIsBusy(true);
     setErrorText("");
     setSolveResult(null);
+    setSolveStartCube(null);
     setCurrentStep(0);
+    setIsPlaying(false);
 
     try {
       const data = await scrambleCube(cubeSize);
@@ -92,7 +159,9 @@ function App() {
     setErrorText("");
     setScrambleMoves([]);
     setSolveResult(null);
+    setSolveStartCube(null);
     setCurrentStep(0);
+    setIsPlaying(false);
 
     try {
       const data = await createCube(cubeSize);
@@ -115,10 +184,14 @@ function App() {
     }
 
     setIsBusy(true);
+    setIsPlaying(false);
     setErrorText("");
 
     try {
-      const result = await solveCube(cubeState, solverMethod, scrambleMoves);
+      const startCube = solveStartCube || cubeState;
+      const result = await solveCube(startCube, solverMethod, scrambleMoves);
+      setSolveStartCube(startCube);
+      setCubeState(startCube);
       setSolveResult(result);
       setCurrentStep(0);
       setApiStatus("online");
@@ -209,6 +282,8 @@ function App() {
               currentStep={currentStep}
               status={solveResult ? solveResult.status : ""}
               method={solveResult ? solveResult.method : ""}
+              isPlaying={isPlaying}
+              onTogglePlay={handleTogglePlay}
             />
           </section>
 
