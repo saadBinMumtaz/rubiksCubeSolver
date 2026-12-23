@@ -6,9 +6,34 @@ from backend.scramble import scrambleCube
 from backend.stack import Stack
 from backend.state import copyCube, isSolved
 
+# Cap recorded stack events so very long manual histories stay lightweight
+MAX_RECORDED_EVENTS = 250
+
+
+def addReverseEvent(events, eventType, move, inverse, moveStack, maxEvents, forceKeep=False):
+    if len(events) >= maxEvents:
+        if not forceKeep or maxEvents <= 0:
+            return
+        events[-1] = {
+            "step": len(events),
+            "type": eventType,
+            "move": move,
+            "inverse": inverse,
+            "stack": moveStack.toList(),
+        }
+        return
+
+    events.append({
+        "step": len(events) + 1,
+        "type": eventType,
+        "move": move,
+        "inverse": inverse,
+        "stack": moveStack.toList(),
+    })
+
 
 # Solve a cube by pushing its move history onto a Stack and popping inverses
-def solveReverse(cube, historyMoves):
+def solveReverse(cube, historyMoves, maxEvents=MAX_RECORDED_EVENTS):
     startTime = time.perf_counter()
     workCube = copyCube(cube)
 
@@ -29,13 +54,7 @@ def solveReverse(cube, historyMoves):
     events = []
     for move in historyMoves:
         moveStack.push(move)
-        events.append({
-            "step": len(events) + 1,
-            "type": "push",
-            "move": move,
-            "inverse": None,
-            "stack": moveStack.toList(),
-        })
+        addReverseEvent(events, "push", move, None, moveStack, maxEvents)
 
     solutionMoves = []
     explored = 1
@@ -47,13 +66,15 @@ def solveReverse(cube, historyMoves):
         applyMove(workCube, inverseMove)
         solutionMoves.append(inverseMove)
         explored += 1
-        events.append({
-            "step": len(events) + 1,
-            "type": "pop",
-            "move": lastMove,
-            "inverse": inverseMove,
-            "stack": moveStack.toList(),
-        })
+        addReverseEvent(
+            events,
+            "pop",
+            lastMove,
+            inverseMove,
+            moveStack,
+            maxEvents,
+            forceKeep=moveStack.isEmpty(),
+        )
 
     elapsed = round(time.perf_counter() - startTime, 6)
     status = "solved" if isSolved(workCube) else "failed"
@@ -101,5 +122,12 @@ if __name__ == "__main__":
         assert events[len(scramble)]["move"] == scramble[-1]
         assert events[len(scramble)]["inverse"] == getInverseMove(scramble[-1])
         assert events[-1]["stack"] == []
+
+    # Confirm event cap works when history exceeds maxEvents
+    cubeCap, scrambleCap = scrambleCube(3, length=10, seed=9)
+    capped = solveReverse(cubeCap, scrambleCap, maxEvents=8)
+    assert capped["status"] == "solved"
+    assert len(capped["events"]) == 8
+    assert capped["events"][-1]["stack"] == []
 
     print("Reverse solver checks OK")

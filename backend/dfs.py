@@ -16,6 +16,7 @@ DEFAULT_MAX_DEPTH = {
 
 DEFAULT_TIME_LIMIT = 10.0
 DEFAULT_STATE_LIMIT = 200000
+MAX_RECORDED_EVENTS = 250
 
 # Opposite face pairs that commute (keep U before D, R before L, F before B)
 COMMUTING_SKIP = {
@@ -44,8 +45,33 @@ def isUselessMove(prevMove, nextMove):
     return False
 
 
-# Record a DFS search step (push, backtrack, solved, or limit)
-def addDfsEvent(events, eventType, move, depth, pathStack, inverse=None, reason=None):
+# Record a DFS search step without letting the event list grow past maxEvents
+def addDfsEvent(
+    events,
+    eventType,
+    move,
+    depth,
+    pathStack,
+    inverse=None,
+    reason=None,
+    maxEvents=MAX_RECORDED_EVENTS,
+):
+    isFinalEvent = eventType in ("solved", "limit")
+    if len(events) >= maxEvents:
+        if not isFinalEvent or maxEvents <= 0:
+            return
+        # Replace the last entry so the final solved/limit event is always kept
+        events[-1] = {
+            "step": len(events),
+            "type": eventType,
+            "move": move,
+            "inverse": inverse,
+            "depth": depth,
+            "reason": reason,
+            "stack": pathStack.toList(),
+        }
+        return
+
     events.append({
         "step": len(events) + 1,
         "type": eventType,
@@ -63,6 +89,7 @@ def solveDfs(
     maxDepth=None,
     maxSeconds=DEFAULT_TIME_LIMIT,
     maxStates=DEFAULT_STATE_LIMIT,
+    maxEvents=MAX_RECORDED_EVENTS,
 ):
     startTime = time.perf_counter()
     size = getCubeSize(cube)
@@ -95,7 +122,7 @@ def solveDfs(
 
         if isSolved(workCube):
             lastMove = None if pathStack.isEmpty() else pathStack.peek()
-            addDfsEvent(events, "solved", lastMove, depth, pathStack)
+            addDfsEvent(events, "solved", lastMove, depth, pathStack, maxEvents=maxEvents)
             return True
 
         if depth >= maxDepth:
@@ -109,18 +136,34 @@ def solveDfs(
 
             if explored[0] >= maxStates:
                 stopReason[0] = "state_limit"
-                addDfsEvent(events, "limit", move, depth, pathStack, reason="state_limit")
+                addDfsEvent(
+                    events,
+                    "limit",
+                    move,
+                    depth,
+                    pathStack,
+                    reason="state_limit",
+                    maxEvents=maxEvents,
+                )
                 return False
 
             if (time.perf_counter() - startTime) >= maxSeconds:
                 stopReason[0] = "time_limit"
-                addDfsEvent(events, "limit", move, depth, pathStack, reason="time_limit")
+                addDfsEvent(
+                    events,
+                    "limit",
+                    move,
+                    depth,
+                    pathStack,
+                    reason="time_limit",
+                    maxEvents=maxEvents,
+                )
                 return False
 
             applyMove(workCube, move)
             pathStack.push(move)
             explored[0] += 1
-            addDfsEvent(events, "push", move, depth + 1, pathStack)
+            addDfsEvent(events, "push", move, depth + 1, pathStack, maxEvents=maxEvents)
 
             if search(depth + 1):
                 return True
@@ -129,7 +172,15 @@ def solveDfs(
             lastMove = pathStack.pop()
             inverseMove = getInverseMove(lastMove)
             applyMove(workCube, inverseMove)
-            addDfsEvent(events, "backtrack", lastMove, depth, pathStack, inverse=inverseMove)
+            addDfsEvent(
+                events,
+                "backtrack",
+                lastMove,
+                depth,
+                pathStack,
+                inverse=inverseMove,
+                maxEvents=maxEvents,
+            )
 
             if stopReason[0] is not None:
                 return False
@@ -216,5 +267,11 @@ if __name__ == "__main__":
     assert "push" in eventTypes
     assert "backtrack" in eventTypes
     assert eventTypes[-1] == "solved"
+
+    # Check event recording cap keeps list bounded and preserves final event
+    cappedRes = solveDfs(cube3b, maxDepth=3, maxEvents=20)
+    assert cappedRes["status"] == "solved"
+    assert len(cappedRes["events"]) <= 20
+    assert cappedRes["events"][-1]["type"] == "solved"
 
     print("DFS pruning, limit, and event checks OK")
