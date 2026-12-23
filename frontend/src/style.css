@@ -139,17 +139,13 @@ p {
   border-radius: var(--radius);
 }
 
-.stage-placeholder {
-  min-height: 360px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  font-family: var(--font-mono);
-  font-size: 0.9rem;
-  color: var(--text-muted);
+.stage-box {
+  width: 100%;
+  min-height: 380px;
   background-color: var(--bg-stage);
-  border: 1px dashed var(--accent-blue);
+  border: 1px solid var(--border-color);
   border-radius: 8px;
+  overflow: hidden;
 }
 
 /* Side panel stacks cards vertically */

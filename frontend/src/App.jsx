@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Cube3d from "./Cube3d.jsx";
 import Picker from "./Picker.jsx";
 
 // Main layout for the CubeMaster web app
@@ -22,9 +23,9 @@ function App() {
       {/* Middle area: 3D cube on the left, controls and results on the right */}
       <main className="app-main">
         <section className="cube-stage">
-          <h2>3D Cube View</h2>
-          <div className="stage-placeholder">
-            Selected size: {cubeSize}x{cubeSize} (3D cube will be drawn here)
+          <h2>3D Cube View ({cubeSize}x{cubeSize})</h2>
+          <div className="stage-box">
+            <Cube3d size={cubeSize} />
           </div>
         </section>
 
