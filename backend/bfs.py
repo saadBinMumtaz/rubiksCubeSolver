@@ -9,9 +9,27 @@ from backend.state import copyCube, getStateKey, isSolved
 from backend.tree import TreeNode, rebuildPath
 
 
-# Default time and state limits (from project plan)
+# Default time, state, and event recording limits
 DEFAULT_TIME_LIMIT = 10.0
 DEFAULT_STATE_LIMIT = 200000
+MAX_RECORDED_EVENTS = 250
+
+
+# Append a BFS step event without letting the event list grow too large
+def addBfsEvent(events, eventType, stateKey, parentKey, move, depth, queueSize, visitedSize):
+    if len(events) >= MAX_RECORDED_EVENTS:
+        return
+
+    events.append({
+        "step": len(events) + 1,
+        "type": eventType,
+        "stateKey": stateKey,
+        "parentKey": parentKey,
+        "move": move,
+        "depth": depth,
+        "queueSize": queueSize,
+        "visitedSize": visitedSize,
+    })
 
 
 # Solve a cube using Breadth-First Search (BFS) with a Queue and Search Tree
@@ -36,25 +54,40 @@ def solveBfs(
         }
 
     allowedMoves = getAllowedMoves(size)
+    rootKey = getStateKey(workCube)
     root = TreeNode(workCube)
     queue = Queue()
     queue.enqueue(root)
 
     # Track already-seen cube states so BFS never checks the same state twice
     visited = HashTable()
-    visited.add(getStateKey(workCube))
+    visited.add(rootKey)
+    events = []
+    addBfsEvent(events, "enqueue", rootKey, None, None, 0, queue.getSize(), visited.getSize())
     explored = 1
 
     while not queue.isEmpty():
         currentNode = queue.dequeue()
+        currentKey = getStateKey(currentNode.state)
+        addBfsEvent(
+            events,
+            "dequeue",
+            currentKey,
+            None if currentNode.parent is None else getStateKey(currentNode.parent.state),
+            currentNode.move,
+            currentNode.depth,
+            queue.getSize(),
+            visited.getSize(),
+        )
 
         for move in allowedMoves:
             # Stop cleanly if we hit the time or state budget
             if (time.perf_counter() - startTime) >= maxSeconds:
                 elapsed = round(time.perf_counter() - startTime, 6)
+                addBfsEvent(events, "limit", currentKey, None, move, currentNode.depth, queue.getSize(), visited.getSize())
                 return {
                     "moves": [],
-                    "events": [],
+                    "events": events,
                     "explored": explored,
                     "seconds": elapsed,
                     "status": "time_limit",
@@ -63,9 +96,10 @@ def solveBfs(
 
             if explored >= maxStates:
                 elapsed = round(time.perf_counter() - startTime, 6)
+                addBfsEvent(events, "limit", currentKey, None, move, currentNode.depth, queue.getSize(), visited.getSize())
                 return {
                     "moves": [],
-                    "events": [],
+                    "events": events,
                     "explored": explored,
                     "seconds": elapsed,
                     "status": "state_limit",
@@ -77,6 +111,16 @@ def solveBfs(
 
             nextKey = getStateKey(nextCube)
             if visited.contains(nextKey):
+                addBfsEvent(
+                    events,
+                    "skip",
+                    nextKey,
+                    currentKey,
+                    move,
+                    currentNode.depth + 1,
+                    queue.getSize(),
+                    visited.getSize(),
+                )
                 continue
 
             visited.add(nextKey)
@@ -85,9 +129,19 @@ def solveBfs(
 
             if isSolved(nextCube):
                 elapsed = round(time.perf_counter() - startTime, 6)
+                addBfsEvent(
+                    events,
+                    "solved",
+                    nextKey,
+                    currentKey,
+                    move,
+                    childNode.depth,
+                    queue.getSize(),
+                    visited.getSize(),
+                )
                 return {
                     "moves": rebuildPath(childNode),
-                    "events": [],
+                    "events": events,
                     "explored": explored,
                     "seconds": elapsed,
                     "status": "solved",
@@ -95,11 +149,21 @@ def solveBfs(
                 }
 
             queue.enqueue(childNode)
+            addBfsEvent(
+                events,
+                "enqueue",
+                nextKey,
+                currentKey,
+                move,
+                childNode.depth,
+                queue.getSize(),
+                visited.getSize(),
+            )
 
     elapsed = round(time.perf_counter() - startTime, 6)
     return {
         "moves": [],
-        "events": [],
+        "events": events,
         "explored": explored,
         "seconds": elapsed,
         "status": "not_found",
@@ -139,6 +203,15 @@ if __name__ == "__main__":
         applyMove(check2, move)
     assert isSolved(check2)
 
+    # Check recorded events on a solved search and a limit stop
+    oneMoveCube = createSolvedCube(2)
+    applyMoves(oneMoveCube, "R")
+    res1 = solveBfs(oneMoveCube)
+    assert len(res1["events"]) > 0
+    assert res1["events"][0]["type"] == "enqueue"
+    assert res1["events"][-1]["type"] == "solved"
+    assert len(res2["events"]) == MAX_RECORDED_EVENTS
+
     # State limit check on a harder scramble
     hardCube = createSolvedCube(3)
     applyMoves(hardCube, "R U F D L B")
@@ -146,10 +219,12 @@ if __name__ == "__main__":
     assert resStateLimit["status"] == "state_limit"
     assert resStateLimit["moves"] == []
     assert resStateLimit["explored"] == 25
+    assert resStateLimit["events"][-1]["type"] == "limit"
 
     # Time limit check
     resTimeLimit = solveBfs(hardCube, maxSeconds=0.0)
     assert resTimeLimit["status"] == "time_limit"
     assert resTimeLimit["moves"] == []
+    assert resTimeLimit["events"][-1]["type"] == "limit"
 
-    print("BFS solver, visited, and limit checks OK (explored:", res2["explored"], ")")
+    print("BFS solver, visited, events, and limit checks OK (events:", len(res2["events"]), ")")
