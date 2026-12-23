@@ -139,6 +139,33 @@ p {
   border-radius: var(--radius);
 }
 
+.stage-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.api-badge {
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-stage);
+  color: var(--text-muted);
+}
+
+.api-badge.online {
+  color: var(--cube-green);
+  border-color: var(--cube-green);
+}
+
+.api-badge.offline {
+  color: var(--cube-orange);
+  border-color: var(--cube-orange);
+}
+
 .stage-box {
   width: 100%;
   min-height: 380px;

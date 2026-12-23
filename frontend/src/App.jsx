@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { checkHealth, createCube } from "./api.js";
 import Cube3d from "./Cube3d.jsx";
 import Picker from "./Picker.jsx";
 
@@ -6,6 +7,53 @@ import Picker from "./Picker.jsx";
 function App() {
   // Default to a standard 3x3 cube
   const [cubeSize, setCubeSize] = useState(3);
+  const [cubeState, setCubeState] = useState(null);
+  const [apiStatus, setApiStatus] = useState("checking");
+
+  // Check if the Flask backend is reachable when the page loads
+  useEffect(() => {
+    let active = true;
+
+    checkHealth()
+      .then(() => {
+        if (active) {
+          setApiStatus("online");
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setApiStatus("offline");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Load a solved cube from the API whenever the selected size changes
+  useEffect(() => {
+    let active = true;
+
+    createCube(cubeSize)
+      .then((data) => {
+        if (active) {
+          setCubeState(data.cube);
+          setApiStatus("online");
+        }
+      })
+      .catch(() => {
+        if (active) {
+          // Cube3d falls back to a solved sample cube when cubeState is null
+          setCubeState(null);
+          setApiStatus("offline");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [cubeSize]);
 
   return (
     <div className="app-shell">
@@ -23,9 +71,14 @@ function App() {
       {/* Middle area: 3D cube on the left, controls and results on the right */}
       <main className="app-main">
         <section className="cube-stage">
-          <h2>3D Cube View ({cubeSize}x{cubeSize})</h2>
+          <div className="stage-header">
+            <h2>3D Cube View ({cubeSize}x{cubeSize})</h2>
+            <span className={`api-badge ${apiStatus}`}>
+              API: {apiStatus}
+            </span>
+          </div>
           <div className="stage-box">
-            <Cube3d size={cubeSize} />
+            <Cube3d cubeState={cubeState} size={cubeSize} />
           </div>
         </section>
 

@@ -11,6 +11,15 @@ ALLOWED_SIZES = [2, 3, 4, 5]
 app = Flask(__name__)
 
 
+# Allow the React frontend (different port) to call this Flask API
+@app.after_request
+def addCorsHeaders(response):
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    return response
+
+
 # Simple route to confirm the backend server is running
 @app.route("/health", methods=["GET"])
 def healthCheck():
