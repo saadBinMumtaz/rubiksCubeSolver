@@ -1,7 +1,7 @@
 import time
 
 from backend.cube import createSolvedCube, getCubeSize
-from backend.moves import applyMove, applyMoves, getInverseMove
+from backend.moves import applyMove, applyMoves, getInverseMove, parseMove
 from backend.scramble import getAllowedMoves
 from backend.stack import Stack
 from backend.state import copyCube, isSolved
@@ -13,6 +13,32 @@ DEFAULT_MAX_DEPTH = {
     4: 3,
     5: 3,
 }
+
+# Opposite face pairs that commute (keep U before D, R before L, F before B)
+COMMUTING_SKIP = {
+    "D": "U",
+    "L": "R",
+    "B": "F",
+}
+
+
+# Return True if nextMove is redundant right after prevMove
+def isUselessMove(prevMove, nextMove):
+    if prevMove is None:
+        return False
+
+    prevLayer, prevFace, _ = parseMove(prevMove)
+    nextLayer, nextFace, _ = parseMove(nextMove)
+
+    # Turning the exact same layer and face twice in a row can be done in 1 move
+    if prevLayer == nextLayer and prevFace == nextFace:
+        return True
+
+    # Skip duplicate commuting orderings on the same layer (e.g. D then U)
+    if prevLayer == nextLayer and COMMUTING_SKIP.get(prevFace) == nextFace:
+        return True
+
+    return False
 
 
 # Solve a cube with depth-limited DFS and backtracking
@@ -47,7 +73,12 @@ def solveDfs(cube, maxDepth=None):
         if depth >= maxDepth:
             return False
 
+        prevMove = None if pathStack.isEmpty() else pathStack.peek()
+
         for move in allowedMoves:
+            if isUselessMove(prevMove, move):
+                continue
+
             applyMove(workCube, move)
             pathStack.push(move)
             explored[0] += 1
@@ -99,4 +130,22 @@ if __name__ == "__main__":
     res2 = solveDfs(cube2, maxDepth=2)
     assert res2["status"] == "solved"
 
-    print("DFS depth-limit checks OK")
+    # Check useless move pruning helper
+    assert isUselessMove("R", "R")
+    assert isUselessMove("R", "R'")
+    assert isUselessMove("R", "R2")
+    assert isUselessMove("D", "U")
+    assert not isUselessMove("U", "D")
+    assert not isUselessMove("R", "2R")
+
+    # Shallow 3-move scramble on 3x3
+    cube3b = createSolvedCube(3)
+    applyMoves(cube3b, "R U F'")
+    res3b = solveDfs(cube3b, maxDepth=3)
+    assert res3b["status"] == "solved"
+    check3b = copyCube(cube3b)
+    for move in res3b["moves"]:
+        applyMove(check3b, move)
+    assert isSolved(check3b)
+
+    print("DFS pruning checks OK")
