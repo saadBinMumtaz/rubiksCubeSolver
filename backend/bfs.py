@@ -9,8 +9,17 @@ from backend.state import copyCube, getStateKey, isSolved
 from backend.tree import TreeNode, rebuildPath
 
 
+# Default time and state limits (from project plan)
+DEFAULT_TIME_LIMIT = 10.0
+DEFAULT_STATE_LIMIT = 200000
+
+
 # Solve a cube using Breadth-First Search (BFS) with a Queue and Search Tree
-def solveBfs(cube):
+def solveBfs(
+    cube,
+    maxSeconds=DEFAULT_TIME_LIMIT,
+    maxStates=DEFAULT_STATE_LIMIT,
+):
     startTime = time.perf_counter()
     size = getCubeSize(cube)
     workCube = copyCube(cube)
@@ -40,6 +49,29 @@ def solveBfs(cube):
         currentNode = queue.dequeue()
 
         for move in allowedMoves:
+            # Stop cleanly if we hit the time or state budget
+            if (time.perf_counter() - startTime) >= maxSeconds:
+                elapsed = round(time.perf_counter() - startTime, 6)
+                return {
+                    "moves": [],
+                    "events": [],
+                    "explored": explored,
+                    "seconds": elapsed,
+                    "status": "time_limit",
+                    "method": "bfs",
+                }
+
+            if explored >= maxStates:
+                elapsed = round(time.perf_counter() - startTime, 6)
+                return {
+                    "moves": [],
+                    "events": [],
+                    "explored": explored,
+                    "seconds": elapsed,
+                    "status": "state_limit",
+                    "method": "bfs",
+                }
+
             nextCube = copyCube(currentNode.state)
             applyMove(nextCube, move)
 
@@ -107,4 +139,17 @@ if __name__ == "__main__":
         applyMove(check2, move)
     assert isSolved(check2)
 
-    print("BFS visited-state checks OK (explored:", res2["explored"], ")")
+    # State limit check on a harder scramble
+    hardCube = createSolvedCube(3)
+    applyMoves(hardCube, "R U F D L B")
+    resStateLimit = solveBfs(hardCube, maxStates=25)
+    assert resStateLimit["status"] == "state_limit"
+    assert resStateLimit["moves"] == []
+    assert resStateLimit["explored"] == 25
+
+    # Time limit check
+    resTimeLimit = solveBfs(hardCube, maxSeconds=0.0)
+    assert resTimeLimit["status"] == "time_limit"
+    assert resTimeLimit["moves"] == []
+
+    print("BFS solver, visited, and limit checks OK (explored:", res2["explored"], ")")
