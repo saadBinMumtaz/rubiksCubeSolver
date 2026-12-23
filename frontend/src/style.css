@@ -386,6 +386,29 @@ p {
   color: var(--cube-green);
 }
 
+/* Search event stepper bar above the DSA views */
+.event-stepper {
+  gap: 10px;
+}
+
+.event-stepper-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.event-stepper-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.event-slider {
+  flex: 1;
+  accent-color: var(--accent-blue);
+  cursor: pointer;
+}
+
 .dsa-key {
   color: var(--text-muted);
 }

@@ -18,6 +18,7 @@ function App() {
   const [solveResult, setSolveResult] = useState(null);
   const [solveStartCube, setSolveStartCube] = useState(null);
   const [currentStep, setCurrentStep] = useState(0);
+  const [searchEventStep, setSearchEventStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(600);
   const [isBusy, setIsBusy] = useState(false);
@@ -51,6 +52,7 @@ function App() {
     setSolveResult(null);
     setSolveStartCube(null);
     setCurrentStep(0);
+    setSearchEventStep(0);
     setIsPlaying(false);
     setErrorText("");
 
@@ -160,6 +162,7 @@ function App() {
     setSolveResult(null);
     setSolveStartCube(null);
     setCurrentStep(0);
+    setSearchEventStep(0);
     setIsPlaying(false);
 
     try {
@@ -183,6 +186,7 @@ function App() {
     setSolveResult(null);
     setSolveStartCube(null);
     setCurrentStep(0);
+    setSearchEventStep(0);
     setIsPlaying(false);
 
     try {
@@ -216,6 +220,7 @@ function App() {
       setCubeState(startCube);
       setSolveResult(result);
       setCurrentStep(0);
+      setSearchEventStep(result.events ? result.events.length : 0);
       setApiStatus("online");
     } catch (err) {
       setErrorText(err.message || "Could not solve cube.");
@@ -321,12 +326,68 @@ function App() {
         </aside>
       </main>
 
+      {/* Step controls for recorded BFS search events */}
+      {solveResult && solveResult.method === "bfs" && solveResult.events.length > 0 && (
+        <section className="panel-card event-stepper">
+          <div className="event-stepper-head">
+            <h2>Search Events</h2>
+            <span className="player-summary">
+              Event {searchEventStep} / {solveResult.events.length}
+            </span>
+          </div>
+          <div className="event-stepper-controls">
+            <button
+              type="button"
+              className="speed-btn"
+              disabled={searchEventStep <= 1}
+              onClick={() => setSearchEventStep(1)}
+            >
+              Start
+            </button>
+            <button
+              type="button"
+              className="speed-btn"
+              disabled={searchEventStep <= 1}
+              onClick={() => setSearchEventStep(searchEventStep - 1)}
+            >
+              Prev
+            </button>
+            <input
+              type="range"
+              className="event-slider"
+              aria-label="Search event step"
+              min={1}
+              max={solveResult.events.length}
+              value={searchEventStep}
+              onChange={(e) => setSearchEventStep(Number(e.target.value))}
+            />
+            <button
+              type="button"
+              className="speed-btn"
+              disabled={searchEventStep >= solveResult.events.length}
+              onClick={() => setSearchEventStep(searchEventStep + 1)}
+            >
+              Next
+            </button>
+            <button
+              type="button"
+              className="speed-btn"
+              disabled={searchEventStep >= solveResult.events.length}
+              onClick={() => setSearchEventStep(solveResult.events.length)}
+            >
+              End
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Bottom row: boxes for the data structure views */}
       <section className="dsa-section">
         <div className="panel-card">
           <h2>Queue View</h2>
           <QueueView
             events={solveResult ? solveResult.events : []}
+            eventCount={searchEventStep}
             method={solveResult ? solveResult.method : ""}
           />
         </div>
@@ -334,6 +395,7 @@ function App() {
           <h2>Visited Set View</h2>
           <VisitedView
             events={solveResult ? solveResult.events : []}
+            eventCount={searchEventStep}
             method={solveResult ? solveResult.method : ""}
           />
         </div>
@@ -341,6 +403,7 @@ function App() {
           <h2>Search Tree View</h2>
           <TreeView
             events={solveResult ? solveResult.events : []}
+            eventCount={searchEventStep}
             method={solveResult ? solveResult.method : ""}
           />
         </div>
