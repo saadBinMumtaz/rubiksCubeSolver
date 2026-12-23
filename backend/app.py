@@ -2,12 +2,16 @@ import random
 
 from flask import Flask, jsonify, request
 
+from backend.bfs import solveBfs
 from backend.cube import FACE_ORDER, createSolvedCube
+from backend.dfs import solveDfs
 from backend.moves import applyMove, applyMoves
+from backend.reverse import solveReverse
 from backend.state import copyCube, getStateKey, isSolved
 
-# Supported cube sizes in CubeMaster
+# Supported cube sizes and solver methods in CubeMaster
 ALLOWED_SIZES = [2, 3, 4, 5]
+ALLOWED_SOLVERS = ["bfs", "dfs", "reverse"]
 
 # Maximum generated scramble length for each cube size (from project plan)
 SCRAMBLE_LIMITS = {
@@ -174,6 +178,33 @@ def scrambleCubeRoute():
         "stateKey": getStateKey(cube),
         "solved": isSolved(cube),
     }), 200
+
+
+# Solve a cube using BFS, DFS, or Reverse and return moves, events, and stats
+@app.route("/cube/solve", methods=["POST"])
+def solveCubeRoute():
+    data = request.get_json(silent=True) or {}
+    cube = data.get("cube")
+
+    if not isValidCubeShape(cube):
+        return jsonify({"error": "Valid cube state is required"}), 400
+
+    method = data.get("method", "bfs")
+    if not isinstance(method, str) or method not in ALLOWED_SOLVERS:
+        return jsonify({"error": "Method must be 'bfs', 'dfs', or 'reverse'"}), 400
+
+    historyMoves = data.get("historyMoves", [])
+    if not isinstance(historyMoves, list) or any(not isinstance(m, str) for m in historyMoves):
+        return jsonify({"error": "historyMoves must be a list of move strings"}), 400
+
+    if method == "bfs":
+        result = solveBfs(cube)
+    elif method == "dfs":
+        result = solveDfs(cube)
+    else:
+        result = solveReverse(cube, historyMoves)
+
+    return jsonify(result), 200
 
 
 if __name__ == "__main__":
