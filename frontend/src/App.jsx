@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { checkHealth, createCube, scrambleCube, solveCube } from "./api.js";
 import Cube3d from "./Cube3d.jsx";
 import Picker, { SolverPicker } from "./Picker.jsx";
+import Player from "./Player.jsx";
 
 // Main layout for the CubeMaster web app
 function App() {
@@ -12,6 +13,7 @@ function App() {
   const [apiStatus, setApiStatus] = useState("checking");
   const [scrambleMoves, setScrambleMoves] = useState([]);
   const [solveResult, setSolveResult] = useState(null);
+  const [currentStep, setCurrentStep] = useState(0);
   const [isBusy, setIsBusy] = useState(false);
   const [errorText, setErrorText] = useState("");
 
@@ -41,6 +43,7 @@ function App() {
     let active = true;
     setScrambleMoves([]);
     setSolveResult(null);
+    setCurrentStep(0);
     setErrorText("");
 
     createCube(cubeSize)
@@ -68,6 +71,7 @@ function App() {
     setIsBusy(true);
     setErrorText("");
     setSolveResult(null);
+    setCurrentStep(0);
 
     try {
       const data = await scrambleCube(cubeSize);
@@ -88,6 +92,7 @@ function App() {
     setErrorText("");
     setScrambleMoves([]);
     setSolveResult(null);
+    setCurrentStep(0);
 
     try {
       const data = await createCube(cubeSize);
@@ -115,6 +120,7 @@ function App() {
     try {
       const result = await solveCube(cubeState, solverMethod, scrambleMoves);
       setSolveResult(result);
+      setCurrentStep(0);
       setApiStatus("online");
     } catch (err) {
       setErrorText(err.message || "Could not solve cube.");
@@ -198,7 +204,12 @@ function App() {
 
           <section className="panel-card">
             <h2>Solution Moves</h2>
-            <p>Playback controls and solve moves go here.</p>
+            <Player
+              moves={solveResult ? solveResult.moves : []}
+              currentStep={currentStep}
+              status={solveResult ? solveResult.status : ""}
+              method={solveResult ? solveResult.method : ""}
+            />
           </section>
 
           <section className="panel-card">

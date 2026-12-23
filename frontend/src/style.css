@@ -252,3 +252,49 @@ p {
   font-size: 0.85rem;
   color: var(--cube-red);
 }
+
+/* Solution move list and playback controls */
+.player-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.player-summary {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.move-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.move-chip {
+  padding: 4px 8px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--text-main);
+  background-color: var(--bg-stage);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+
+.move-chip small {
+  color: var(--text-muted);
+}
+
+.move-chip.done {
+  border-color: var(--cube-green);
+  color: var(--cube-green);
+}
+
+.move-chip.active {
+  background-color: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: var(--text-main);
+}
