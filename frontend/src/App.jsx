@@ -3,6 +3,7 @@ import { applyCubeMoves, checkHealth, createCube, scrambleCube, solveCube } from
 import Cube3d from "./Cube3d.jsx";
 import Picker, { SolverPicker } from "./Picker.jsx";
 import Player from "./Player.jsx";
+import QueueView from "./QueueView.jsx";
 
 // Main layout for the CubeMaster web app
 function App() {
@@ -322,7 +323,10 @@ function App() {
       <section className="dsa-section">
         <div className="panel-card">
           <h2>Queue View</h2>
-          <p>Shows states waiting to be checked by BFS.</p>
+          <QueueView
+            events={solveResult ? solveResult.events : []}
+            method={solveResult ? solveResult.method : ""}
+          />
         </div>
         <div className="panel-card">
           <h2>Visited Set View</h2>
