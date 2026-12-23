@@ -1,4 +1,5 @@
 from backend.cube import createSolvedCube
+from backend.dfs import solveDfs
 from backend.moves import applyMove
 from backend.reverse import solveReverse
 from backend.scramble import getScrambleLimit, scrambleCube
@@ -58,5 +59,38 @@ def checkReverseAllSizes():
     print("All Reverse solver checks passed!")
 
 
+# Test the DFS solver on short scrambles for 2x2, 3x3, 4x4, and 5x5 cubes
+def checkDfsShortScrambles():
+    testCases = [
+        (2, [1, 2, 3]),
+        (3, [1, 2, 3]),
+        (4, [1, 2]),
+        (5, [1, 2]),
+    ]
+
+    for size, lengths in testCases:
+        for length in lengths:
+            cube, scramble = scrambleCube(size, length=length, seed=size * 50 + length)
+            result = solveDfs(cube, maxDepth=length)
+
+            assert result["status"] == "solved"
+            assert result["method"] == "dfs"
+            assert len(result["moves"]) <= length
+            assert len(result["events"]) > 0
+            assert result["events"][-1]["type"] == "solved"
+            assert verifySolution(cube, result["moves"])
+
+        print(f"{size}x{size} DFS short scramble checks OK (lengths {lengths})")
+
+    # Confirm DFS stops cleanly at the state limit on a deeper scramble
+    deepCube, _ = scrambleCube(3, length=10, seed=123)
+    limitResult = solveDfs(deepCube, maxDepth=4, maxStates=50)
+    assert limitResult["status"] == "state_limit"
+    assert limitResult["explored"] == 50
+
+    print("All DFS short scramble checks passed!")
+
+
 if __name__ == "__main__":
     checkReverseAllSizes()
+    checkDfsShortScrambles()
