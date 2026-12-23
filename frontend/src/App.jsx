@@ -4,6 +4,7 @@ import Cube3d from "./Cube3d.jsx";
 import Picker, { SolverPicker } from "./Picker.jsx";
 import Player from "./Player.jsx";
 import QueueView from "./QueueView.jsx";
+import TreeView from "./TreeView.jsx";
 import VisitedView from "./VisitedView.jsx";
 
 // Main layout for the CubeMaster web app
@@ -338,7 +339,10 @@ function App() {
         </div>
         <div className="panel-card">
           <h2>Search Tree View</h2>
-          <p>Shows how BFS moves from parent state to child state.</p>
+          <TreeView
+            events={solveResult ? solveResult.events : []}
+            method={solveResult ? solveResult.method : ""}
+          />
         </div>
       </section>
     </div>
