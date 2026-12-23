@@ -26,8 +26,16 @@ def solveReverse(cube, historyMoves):
 
     # Push all moves from the scramble / history onto our custom Stack
     moveStack = Stack()
+    events = []
     for move in historyMoves:
         moveStack.push(move)
+        events.append({
+            "step": len(events) + 1,
+            "type": "push",
+            "move": move,
+            "inverse": None,
+            "stack": moveStack.toList(),
+        })
 
     solutionMoves = []
     explored = 1
@@ -39,13 +47,20 @@ def solveReverse(cube, historyMoves):
         applyMove(workCube, inverseMove)
         solutionMoves.append(inverseMove)
         explored += 1
+        events.append({
+            "step": len(events) + 1,
+            "type": "pop",
+            "move": lastMove,
+            "inverse": inverseMove,
+            "stack": moveStack.toList(),
+        })
 
     elapsed = round(time.perf_counter() - startTime, 6)
     status = "solved" if isSolved(workCube) else "failed"
 
     return {
         "moves": solutionMoves,
-        "events": [],
+        "events": events,
         "explored": explored,
         "seconds": elapsed,
         "status": status,
@@ -75,5 +90,16 @@ if __name__ == "__main__":
         for move in result["moves"]:
             applyMove(checkCube, move)
         assert isSolved(checkCube)
+
+        # Confirm push and pop events were recorded properly
+        events = result["events"]
+        assert len(events) == len(scramble) * 2
+        assert events[0]["type"] == "push"
+        assert events[0]["move"] == scramble[0]
+        assert events[len(scramble) - 1]["stack"] == scramble
+        assert events[len(scramble)]["type"] == "pop"
+        assert events[len(scramble)]["move"] == scramble[-1]
+        assert events[len(scramble)]["inverse"] == getInverseMove(scramble[-1])
+        assert events[-1]["stack"] == []
 
     print("Reverse solver checks OK")
