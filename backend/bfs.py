@@ -1,10 +1,11 @@
 import time
 
 from backend.cube import createSolvedCube, getCubeSize
+from backend.hashTable import HashTable
 from backend.moves import applyMove, applyMoves
 from backend.queue import Queue
 from backend.scramble import getAllowedMoves
-from backend.state import copyCube, isSolved
+from backend.state import copyCube, getStateKey, isSolved
 from backend.tree import TreeNode, rebuildPath
 
 
@@ -29,6 +30,10 @@ def solveBfs(cube):
     root = TreeNode(workCube)
     queue = Queue()
     queue.enqueue(root)
+
+    # Track already-seen cube states so BFS never checks the same state twice
+    visited = HashTable()
+    visited.add(getStateKey(workCube))
     explored = 1
 
     while not queue.isEmpty():
@@ -37,8 +42,13 @@ def solveBfs(cube):
         for move in allowedMoves:
             nextCube = copyCube(currentNode.state)
             applyMove(nextCube, move)
-            explored += 1
 
+            nextKey = getStateKey(nextCube)
+            if visited.contains(nextKey):
+                continue
+
+            visited.add(nextKey)
+            explored += 1
             childNode = currentNode.addChild(nextCube, move)
 
             if isSolved(nextCube):
@@ -85,11 +95,16 @@ if __name__ == "__main__":
         applyMove(check3, move)
     assert isSolved(check3)
 
-    # Shallow 2-move scramble on 2x2
+    # Shallow 3-move scramble on 2x2 (benefits from skipping repeated states)
     cube2 = createSolvedCube(2)
-    applyMoves(cube2, "F R'")
+    applyMoves(cube2, "F R' U")
     res2 = solveBfs(cube2)
     assert res2["status"] == "solved"
-    assert len(res2["moves"]) == 2
+    assert len(res2["moves"]) == 3
 
-    print("BFS solver checks OK")
+    check2 = copyCube(cube2)
+    for move in res2["moves"]:
+        applyMove(check2, move)
+    assert isSolved(check2)
+
+    print("BFS visited-state checks OK (explored:", res2["explored"], ")")
