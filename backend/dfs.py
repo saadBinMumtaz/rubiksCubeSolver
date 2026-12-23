@@ -6,13 +6,16 @@ from backend.scramble import getAllowedMoves
 from backend.stack import Stack
 from backend.state import copyCube, isSolved
 
-# Default search depth limits by cube size (shallow scrambles)
+# Default search depth, time, and state limits (from project plan)
 DEFAULT_MAX_DEPTH = {
     2: 6,
     3: 4,
     4: 3,
     5: 3,
 }
+
+DEFAULT_TIME_LIMIT = 10.0
+DEFAULT_STATE_LIMIT = 200000
 
 # Opposite face pairs that commute (keep U before D, R before L, F before B)
 COMMUTING_SKIP = {
@@ -41,8 +44,13 @@ def isUselessMove(prevMove, nextMove):
     return False
 
 
-# Solve a cube with depth-limited DFS and backtracking
-def solveDfs(cube, maxDepth=None):
+# Solve a cube with depth-limited DFS, backtracking, and time/state limits
+def solveDfs(
+    cube,
+    maxDepth=None,
+    maxSeconds=DEFAULT_TIME_LIMIT,
+    maxStates=DEFAULT_STATE_LIMIT,
+):
     startTime = time.perf_counter()
     size = getCubeSize(cube)
 
@@ -65,8 +73,12 @@ def solveDfs(cube, maxDepth=None):
     allowedMoves = getAllowedMoves(size)
     pathStack = Stack()
     explored = [1]
+    stopReason = [None]
 
     def search(depth):
+        if stopReason[0] is not None:
+            return False
+
         if isSolved(workCube):
             return True
 
@@ -79,6 +91,14 @@ def solveDfs(cube, maxDepth=None):
             if isUselessMove(prevMove, move):
                 continue
 
+            if explored[0] >= maxStates:
+                stopReason[0] = "state_limit"
+                return False
+
+            if (time.perf_counter() - startTime) >= maxSeconds:
+                stopReason[0] = "time_limit"
+                return False
+
             applyMove(workCube, move)
             pathStack.push(move)
             explored[0] += 1
@@ -90,17 +110,27 @@ def solveDfs(cube, maxDepth=None):
             lastMove = pathStack.pop()
             applyMove(workCube, getInverseMove(lastMove))
 
+            if stopReason[0] is not None:
+                return False
+
         return False
 
     found = search(0)
     elapsed = round(time.perf_counter() - startTime, 6)
+
+    if found:
+        status = "solved"
+    elif stopReason[0] is not None:
+        status = stopReason[0]
+    else:
+        status = "depth_limit"
 
     return {
         "moves": pathStack.toList() if found else [],
         "events": [],
         "explored": explored[0],
         "seconds": elapsed,
-        "status": "solved" if found else "depth_limit",
+        "status": status,
         "method": "dfs",
     }
 
@@ -148,4 +178,15 @@ if __name__ == "__main__":
         applyMove(check3b, move)
     assert isSolved(check3b)
 
-    print("DFS pruning checks OK")
+    # Check state limit stop condition
+    deepCube = createSolvedCube(3)
+    applyMoves(deepCube, "R U F L D B")
+    stateLimitRes = solveDfs(deepCube, maxDepth=4, maxStates=25)
+    assert stateLimitRes["status"] == "state_limit"
+    assert stateLimitRes["explored"] == 25
+
+    # Check time limit stop condition
+    timeLimitRes = solveDfs(deepCube, maxDepth=4, maxSeconds=0.0, maxStates=200000)
+    assert timeLimitRes["status"] == "time_limit"
+
+    print("DFS pruning and limit checks OK")
