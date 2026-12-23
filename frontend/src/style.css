@@ -380,6 +380,12 @@ p {
   border-color: var(--accent-blue);
 }
 
+.dsa-item.path,
+.dsa-banner.path {
+  border-color: var(--cube-green);
+  color: var(--cube-green);
+}
+
 .dsa-key {
   color: var(--text-muted);
 }

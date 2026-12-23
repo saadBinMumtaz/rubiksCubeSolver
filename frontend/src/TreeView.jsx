@@ -35,6 +35,23 @@ function buildTreeSnapshot(events, limit) {
   return { orderedNodes, nodesByKey, goalKey };
 }
 
+// Walk backward from the goal node to collect the winning path keys and moves
+function getSolutionPath(nodesByKey, goalKey) {
+  const pathKeys = new Set();
+  const pathMoves = [];
+  let currentKey = goalKey;
+
+  while (currentKey && nodesByKey[currentKey]) {
+    const node = nodesByKey[currentKey];
+    pathKeys.add(currentKey);
+    pathMoves.push(node.move);
+    currentKey = node.parentKey;
+  }
+
+  pathMoves.reverse();
+  return { pathKeys, pathMoves };
+}
+
 // Visualizes the BFS search tree (root -> child states by depth)
 function TreeView({ events = [], eventCount, method }) {
   if (method && method !== "bfs") {
@@ -45,29 +62,40 @@ function TreeView({ events = [], eventCount, method }) {
     return <p>Run BFS on a scrambled cube to see the search tree.</p>;
   }
 
-  const { orderedNodes } = buildTreeSnapshot(events, eventCount);
+  const { orderedNodes, nodesByKey, goalKey } = buildTreeSnapshot(events, eventCount);
+  const { pathKeys, pathMoves } = getSolutionPath(nodesByKey, goalKey);
   const visibleNodes = orderedNodes.slice(0, 30);
 
   return (
     <div className="dsa-view">
       <div className="player-summary">
         <span>Nodes: {orderedNodes.length}</span>
-        <span>Root -&gt; Leaves</span>
+        <span>{goalKey ? `Path length: ${pathMoves.length - 1}` : "Root -> Leaves"}</span>
       </div>
 
+      {goalKey && (
+        <div className="dsa-banner path">
+          <span>SOLUTION PATH</span>
+          <span>{pathMoves.join(" -> ")}</span>
+        </div>
+      )}
+
       <div className="dsa-list" aria-label="BFS search tree">
-        {visibleNodes.map((node) => (
-          <div
-            key={node.stateKey}
-            className="dsa-item"
-            style={{ marginLeft: `${Math.min(node.depth, 5) * 14}px` }}
-          >
-            <span>
-              d={node.depth} · {node.move}
-            </span>
-            <span className="dsa-key">{shortKey(node.stateKey)}</span>
-          </div>
-        ))}
+        {visibleNodes.map((node) => {
+          const onPath = pathKeys.has(node.stateKey);
+          return (
+            <div
+              key={node.stateKey}
+              className={onPath ? "dsa-item path" : "dsa-item"}
+              style={{ marginLeft: `${Math.min(node.depth, 5) * 14}px` }}
+            >
+              <span>
+                {onPath ? "* " : ""}d={node.depth} · {node.move}
+              </span>
+              <span className="dsa-key">{shortKey(node.stateKey)}</span>
+            </div>
+          );
+        })}
         {orderedNodes.length > visibleNodes.length && (
           <p className="dsa-more">+{orderedNodes.length - visibleNodes.length} more nodes...</p>
         )}
