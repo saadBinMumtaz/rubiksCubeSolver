@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { applyCubeMoves, checkHealth, createCube, scrambleCube, solveCube } from "./api.js";
+import ColorPicker from "./ColorPicker.jsx";
 import Cube3d from "./Cube3d.jsx";
 import Picker, { SolverPicker } from "./Picker.jsx";
 import Player from "./Player.jsx";
@@ -40,6 +41,7 @@ function App() {
   const [currentStep, setCurrentStep] = useState(0);
   const [searchEventStep, setSearchEventStep] = useState(0);
   const [limitNotice, setLimitNotice] = useState("");
+  const [showColorPicker, setShowColorPicker] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(600);
   const [isBusy, setIsBusy] = useState(false);
@@ -75,6 +77,9 @@ function App() {
     setCurrentStep(0);
     setSearchEventStep(0);
     setLimitNotice("");
+    if (cubeSize !== 2) {
+      setShowColorPicker(false);
+    }
     setIsPlaying(false);
     setErrorText("");
 
@@ -186,6 +191,9 @@ function App() {
     setCurrentStep(0);
     setSearchEventStep(0);
     setLimitNotice("");
+    if (cubeSize !== 2) {
+      setShowColorPicker(false);
+    }
     setIsPlaying(false);
 
     try {
@@ -211,6 +219,9 @@ function App() {
     setCurrentStep(0);
     setSearchEventStep(0);
     setLimitNotice("");
+    if (cubeSize !== 2) {
+      setShowColorPicker(false);
+    }
     setIsPlaying(false);
 
     try {
@@ -224,6 +235,18 @@ function App() {
     } finally {
       setIsBusy(false);
     }
+  }
+
+  // Apply a hand-colored 2x2 cube update and clear old solver results
+  function handleHandColorChange(nextCube) {
+    setCubeState(nextCube);
+    setScrambleMoves([]);
+    setSolveResult(null);
+    setSolveStartCube(null);
+    setCurrentStep(0);
+    setSearchEventStep(0);
+    setLimitNotice("");
+    setErrorText("");
   }
 
   // Run the selected solver (BFS, DFS, or Reverse) on the current cube
@@ -318,6 +341,16 @@ function App() {
               >
                 Solve
               </button>
+              {cubeSize === 2 && (
+                <button
+                  type="button"
+                  className="action-btn"
+                  disabled={isBusy}
+                  onClick={() => setShowColorPicker(!showColorPicker)}
+                >
+                  {showColorPicker ? "Hide Paint" : "Paint 2x2"}
+                </button>
+              )}
             </div>
             {errorText && <p className="error-text">{errorText}</p>}
             {limitNotice && <p className="limit-banner">{limitNotice}</p>}
@@ -338,6 +371,16 @@ function App() {
               </p>
             )}
           </section>
+
+          {cubeSize === 2 && showColorPicker && (
+            <section className="panel-card">
+              <h2>Hand-Color 2x2</h2>
+              <ColorPicker
+                cubeState={cubeState}
+                onChangeCube={handleHandColorChange}
+              />
+            </section>
+          )}
 
           <section className="panel-card">
             <h2>Solution Moves</h2>
