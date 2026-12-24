@@ -14,6 +14,44 @@ DEFAULT_TIME_LIMIT = 10.0
 DEFAULT_STATE_LIMIT = 200000
 MAX_RECORDED_EVENTS = 250
 
+# Opposite face colors on a standard Rubik's cube
+OPPOSITE_COLOR = {
+    "W": "Y",
+    "Y": "W",
+    "R": "O",
+    "O": "R",
+    "G": "B",
+    "B": "G",
+}
+
+# Two-way BFS on 2x2 only uses U, R, and F turns so the back-bottom-left corner stays fixed
+TWO_WAY_2X2_MOVES = ["U", "U'", "U2", "R", "R'", "R2", "F", "F'", "F2"]
+
+
+# Build the solved 2x2 goal state from the fixed back-bottom-left corner (D[1][0], B[1][1], L[1][0])
+def build2x2GoalFromFixedCorner(cube):
+    if getCubeSize(cube) != 2:
+        raise ValueError("Fixed-corner goal is only for 2x2 cubes")
+
+    downColor = cube["D"][1][0]
+    backColor = cube["B"][1][1]
+    leftColor = cube["L"][1][0]
+
+    faceColors = {
+        "D": downColor,
+        "U": OPPOSITE_COLOR[downColor],
+        "B": backColor,
+        "F": OPPOSITE_COLOR[backColor],
+        "L": leftColor,
+        "R": OPPOSITE_COLOR[leftColor],
+    }
+
+    goal = {}
+    for face, color in faceColors.items():
+        goal[face] = [[color, color], [color, color]]
+
+    return goal
+
 
 # Append a BFS step event without letting the event list grow too large
 def addBfsEvent(events, eventType, stateKey, parentKey, move, depth, queueSize, visitedSize):
@@ -227,4 +265,21 @@ if __name__ == "__main__":
     assert resTimeLimit["moves"] == []
     assert resTimeLimit["events"][-1]["type"] == "limit"
 
-    print("BFS solver, visited, events, and limit checks OK (events:", len(res2["events"]), ")")
+    # Fixed-corner 2x2 goal check (standard solved, U/R/F scrambled, and whole-cube rotated)
+    standard2 = createSolvedCube(2)
+    assert build2x2GoalFromFixedCorner(standard2) == standard2
+
+    urfScrambled = copyCube(standard2)
+    applyMoves(urfScrambled, "U R F' U2 R'")
+    assert build2x2GoalFromFixedCorner(urfScrambled) == standard2
+
+    # Turning D changes the back-bottom-left corner, so the goal rotates to match it
+    rotated2 = createSolvedCube(2)
+    applyMoves(rotated2, "D U'")
+    expectedGoal = build2x2GoalFromFixedCorner(rotated2)
+    assert isSolved(expectedGoal)
+    assert expectedGoal["D"][1][0] == rotated2["D"][1][0]
+    assert expectedGoal["B"][1][1] == rotated2["B"][1][1]
+    assert expectedGoal["L"][1][0] == rotated2["L"][1][0]
+
+    print("BFS solver, visited, events, limit, and 2x2 goal checks OK (events:", len(res2["events"]), ")")
