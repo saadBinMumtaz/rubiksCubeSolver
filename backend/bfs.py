@@ -54,6 +54,19 @@ def build2x2GoalFromFixedCorner(cube):
     return goal
 
 
+# Join the forward path (start -> meet) with the inverted backward path (meet -> goal)
+def joinMeetingPaths(fwdNode, bwdNode):
+    forwardMoves = rebuildPath(fwdNode)
+    backwardMoves = []
+
+    current = bwdNode
+    while current is not None and current.parent is not None:
+        backwardMoves.append(getInverseMove(current.move))
+        current = current.parent
+
+    return forwardMoves + backwardMoves
+
+
 # Expand one full BFS depth level; returns (meetNode, otherNode, stopReason, explored)
 def expandTwoWayLevel(
     queue,
@@ -171,7 +184,7 @@ def solveTwoWayBfs(
         if meetFwd is not None and meetBwd is not None:
             elapsed = round(time.perf_counter() - startTime, 6)
             return {
-                "moves": [],
+                "moves": joinMeetingPaths(meetFwd, meetBwd),
                 "events": [],
                 "explored": explored,
                 "seconds": elapsed,
@@ -419,16 +432,33 @@ if __name__ == "__main__":
     assert expectedGoal["B"][1][1] == rotated2["B"][1][1]
     assert expectedGoal["L"][1][0] == rotated2["L"][1][0]
 
-    # Two-way BFS meeting check on a 6-move 2x2 scramble
+    # Two-way BFS meeting + joined path check on a 6-move and full 20-move 2x2 scramble
     deep2 = createSolvedCube(2)
     applyMoves(deep2, "R U F' R' U2 F")
     twoWayRes = solveTwoWayBfs(deep2)
     assert twoWayRes["status"] == "solved"
     assert twoWayRes["method"] == "two_way_bfs"
-    assert twoWayRes["explored"] < 1000
+    assert len(twoWayRes["moves"]) > 0
+    checkDeep = copyCube(deep2)
+    for move in twoWayRes["moves"]:
+        applyMove(checkDeep, move)
+    assert isSolved(checkDeep)
+
+    # Full 20-move scramble using all faces (fixed-corner goal handles rotated DBL corner)
+    from backend.scramble import scrambleCube
+
+    fullScrambleCube, _ = scrambleCube(2, length=20, seed=7)
+    fullRes = solveTwoWayBfs(fullScrambleCube)
+    assert fullRes["status"] == "solved"
+    checkFull = copyCube(fullScrambleCube)
+    for move in fullRes["moves"]:
+        applyMove(checkFull, move)
+    assert isSolved(checkFull)
 
     print(
-        "BFS and Two-Way BFS meeting checks OK (two-way explored:",
-        twoWayRes["explored"],
+        "BFS and Two-Way BFS joined-path checks OK (20-move solve:",
+        len(fullRes["moves"]),
+        "moves, explored:",
+        fullRes["explored"],
         ")",
     )
