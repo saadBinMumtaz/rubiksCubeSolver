@@ -1,8 +1,33 @@
 from backend.cube import FACE_COLORS, FACE_ORDER, createSolvedCube
 from backend.moves import applyMoves
+from backend.scramble import scrambleCube
 from backend.state import copyCube
 
 VALID_COLORS = list(FACE_COLORS.values())
+
+# Sticker coordinates (face, row, col) for each 2x2 corner in clockwise order
+CORNER_POSITIONS = [
+    (("U", 1, 1), ("R", 0, 0), ("F", 0, 1)),  # URF
+    (("U", 1, 0), ("F", 0, 0), ("L", 0, 1)),  # UFL
+    (("U", 0, 0), ("L", 0, 0), ("B", 0, 1)),  # ULB
+    (("U", 0, 1), ("B", 0, 0), ("R", 0, 1)),  # UBR
+    (("D", 0, 1), ("F", 1, 1), ("R", 1, 0)),  # DFR
+    (("D", 0, 0), ("L", 1, 1), ("F", 1, 0)),  # DLF
+    (("D", 1, 0), ("B", 1, 1), ("L", 1, 0)),  # DBL
+    (("D", 1, 1), ("R", 1, 1), ("B", 1, 0)),  # DRB
+]
+
+# The 8 unique corner color sets on a standard solved 2x2 cube
+EXPECTED_CORNERS = {
+    frozenset(("W", "R", "G")),
+    frozenset(("W", "G", "O")),
+    frozenset(("W", "O", "B")),
+    frozenset(("W", "B", "R")),
+    frozenset(("Y", "G", "R")),
+    frozenset(("Y", "O", "G")),
+    frozenset(("Y", "B", "O")),
+    frozenset(("Y", "R", "B")),
+}
 
 
 # Check that cube is a dict with all 6 faces of matching N x N grids
@@ -25,6 +50,38 @@ def checkCubeShape(cube):
         for row in grid:
             if not isinstance(row, list) or len(row) != size:
                 return False, f"Face {face} has wrong column count"
+
+    return True, "OK"
+
+
+# Read the 3 sticker colors at each of the 8 corners of a 2x2 cube
+def get2x2CornerColors(cube):
+    corners = []
+    for corner in CORNER_POSITIONS:
+        triple = []
+        for face, row, col in corner:
+            triple.append(cube[face][row][col])
+        corners.append(triple)
+    return corners
+
+
+# Check that a 2x2 cube has the exact 8 valid corner pieces with no duplicates
+def check2x2CornerPieces(cube):
+    ok, message = checkColorCounts(cube)
+    if not ok:
+        return False, message
+
+    if len(cube["U"]) != 2:
+        return False, "Corner piece check is only for 2x2 cubes"
+
+    seen = set()
+    for triple in get2x2CornerColors(cube):
+        pieceSet = frozenset(triple)
+        if len(pieceSet) != 3 or pieceSet not in EXPECTED_CORNERS:
+            return False, f"Invalid corner piece colors: {''.join(triple)}"
+        if pieceSet in seen:
+            return False, f"Duplicate corner piece: {''.join(triple)}"
+        seen.add(pieceSet)
 
     return True, "OK"
 
@@ -58,6 +115,38 @@ def checkColorCounts(cube):
     return True, "OK"
 
 
+# Read the 3 sticker colors at each of the 8 corners of a 2x2 cube
+def get2x2CornerColors(cube):
+    corners = []
+    for corner in CORNER_POSITIONS:
+        triple = []
+        for face, row, col in corner:
+            triple.append(cube[face][row][col])
+        corners.append(triple)
+    return corners
+
+
+# Check that a 2x2 cube has the exact 8 valid corner pieces with no duplicates
+def check2x2CornerPieces(cube):
+    ok, message = checkColorCounts(cube)
+    if not ok:
+        return False, message
+
+    if len(cube["U"]) != 2:
+        return False, "Corner piece check is only for 2x2 cubes"
+
+    seen = set()
+    for triple in get2x2CornerColors(cube):
+        pieceSet = frozenset(triple)
+        if len(pieceSet) != 3 or pieceSet not in EXPECTED_CORNERS:
+            return False, f"Invalid corner piece colors: {''.join(triple)}"
+        if pieceSet in seen:
+            return False, f"Duplicate corner piece: {''.join(triple)}"
+        seen.add(pieceSet)
+
+    return True, "OK"
+
+
 if __name__ == "__main__":
     for n in [2, 3, 4, 5]:
         cube = createSolvedCube(n)
@@ -79,4 +168,17 @@ if __name__ == "__main__":
     ok, msg = checkColorCounts(badColor)
     assert not ok and "Unknown sticker color" in msg
 
-    print("Color count validation checks OK")
+    # Check 2x2 corner pieces across 20 random scrambles
+    for seed in range(20):
+        c2, _ = scrambleCube(2, length=20, seed=seed)
+        ok, msg = check2x2CornerPieces(c2)
+        assert ok, msg
+
+    # Swapping two stickers from different corners keeps color counts valid but breaks corner pieces
+    badPiece = createSolvedCube(2)
+    badPiece["U"][1][1], badPiece["B"][0][1] = badPiece["B"][0][1], badPiece["U"][1][1]
+    assert checkColorCounts(badPiece)[0] is True
+    ok, msg = check2x2CornerPieces(badPiece)
+    assert not ok and "Invalid corner piece" in msg
+
+    print("Color count and 2x2 corner piece checks OK")
