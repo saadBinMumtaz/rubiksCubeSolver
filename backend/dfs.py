@@ -1,3 +1,10 @@
+# Depth-First Search (DFS) solver with backtracking for shallow cube scrambles.
+# How it works:
+# 1. Try a move on workCube and push that move onto pathStack.
+# 2. Recursively search deeper until either the cube is solved or maxDepth is reached.
+# 3. If a branch fails, BACKTRACK: pop the move off pathStack and apply its inverse
+#    to restore workCube in place (so memory stays O(maxDepth) instead of copying cubes).
+# 4. Stop early if maxSeconds or maxStates is reached so the app can fall back to Reverse.
 import time
 
 from backend.cube import createSolvedCube, getCubeSize
@@ -26,7 +33,11 @@ COMMUTING_SKIP = {
 }
 
 
-# Return True if nextMove is redundant right after prevMove
+# Prune branches that cannot produce a new shortest path:
+# 1. Turning the same layer and face twice in a row (e.g. R then R') either cancels out
+#    or could be replaced by a single turn.
+# 2. Opposite faces on the same layer commute (U then D == D then U), so we only allow
+#    one fixed ordering (U before D, R before L, F before B) to avoid duplicate states.
 def isUselessMove(prevMove, nextMove):
     if prevMove is None:
         return False
@@ -117,24 +128,30 @@ def solveDfs(
     explored = [1]
     stopReason = [None]
 
+    # Recursive helper: explores one move branch down to maxDepth, then backtracks
     def search(depth):
+        # Unwind immediately once any limit (time or states) has been hit
         if stopReason[0] is not None:
             return False
 
+        # Base case 1: current cube state is solved, pathStack holds the solution
         if isSolved(workCube):
             lastMove = None if pathStack.isEmpty() else pathStack.peek()
             addDfsEvent(events, "solved", lastMove, depth, pathStack, maxEvents=maxEvents)
             return True
 
+        # Base case 2: reached maximum search depth, stop going deeper on this branch
         if depth >= maxDepth:
             return False
 
+        # Look at the top of pathStack to skip redundant follow-up moves
         prevMove = None if pathStack.isEmpty() else pathStack.peek()
 
         for move in allowedMoves:
             if isUselessMove(prevMove, move):
                 continue
 
+            # Guard against exponential blow-up by enforcing state and time budgets
             if explored[0] >= maxStates:
                 stopReason[0] = "state_limit"
                 addDfsEvent(
@@ -161,6 +178,7 @@ def solveDfs(
                 )
                 return False
 
+            # Step forward: apply move in place and push it onto the path stack
             applyMove(workCube, move)
             pathStack.push(move)
             explored[0] += 1
@@ -169,7 +187,7 @@ def solveDfs(
             if search(depth + 1):
                 return True
 
-            # Backtrack: pop the move and undo it on the cube
+            # Backtrack: pop the failed move and apply its inverse to restore workCube
             lastMove = pathStack.pop()
             inverseMove = getInverseMove(lastMove)
             applyMove(workCube, inverseMove)
