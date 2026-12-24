@@ -63,3 +63,11 @@ export function solveCube(cube, method = "bfs", historyMoves = []) {
     body: JSON.stringify({ cube, method, historyMoves }),
   });
 }
+
+// Ask the backend to check color counts (and 2x2 corner pieces and twist)
+export function validateCube(cube) {
+  return sendRequest("/cube/validate", {
+    method: "POST",
+    body: JSON.stringify({ cube }),
+  });
+}

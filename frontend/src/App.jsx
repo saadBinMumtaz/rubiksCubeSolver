@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { applyCubeMoves, checkHealth, createCube, scrambleCube, solveCube } from "./api.js";
+import { applyCubeMoves, checkHealth, createCube, scrambleCube, solveCube, validateCube } from "./api.js";
 import ColorPicker from "./ColorPicker.jsx";
 import Cube3d from "./Cube3d.jsx";
 import Picker, { SolverPicker } from "./Picker.jsx";
@@ -46,6 +46,7 @@ function App() {
   const [playbackSpeed, setPlaybackSpeed] = useState(600);
   const [isBusy, setIsBusy] = useState(false);
   const [errorText, setErrorText] = useState("");
+  const [validNotice, setValidNotice] = useState("");
 
   // Check if the Flask backend is reachable when the page loads
   useEffect(() => {
@@ -247,6 +248,30 @@ function App() {
     setSearchEventStep(0);
     setLimitNotice("");
     setErrorText("");
+    setValidNotice("");
+  }
+
+  // Validate the current cube and show clear input errors if invalid
+  async function handleValidate() {
+    if (!cubeState) {
+      setErrorText("Backend must be online to validate.");
+      return;
+    }
+
+    setErrorText("");
+    setValidNotice("");
+
+    try {
+      const check = await validateCube(cubeState);
+      if (check.valid) {
+        setValidNotice(`Valid ${check.size}x${check.size} cube.`);
+      } else {
+        setErrorText(check.message || "Cube state is invalid.");
+      }
+      setApiStatus("online");
+    } catch (err) {
+      setErrorText(err.message || "Could not validate cube.");
+    }
   }
 
   // Run the selected solver (BFS, DFS, or Reverse) on the current cube
@@ -259,10 +284,17 @@ function App() {
     setIsBusy(true);
     setIsPlaying(false);
     setLimitNotice("");
+    setValidNotice("");
     setErrorText("");
 
     try {
       const startCube = solveStartCube || cubeState;
+      const check = await validateCube(startCube);
+      if (!check.valid) {
+        setErrorText(check.message || "Cube state is invalid.");
+        return;
+      }
+
       let result = await solveCube(startCube, solverMethod, scrambleMoves);
 
       // If BFS or DFS hits a limit, explain why and fall back to Reverse
@@ -379,6 +411,17 @@ function App() {
                 cubeState={cubeState}
                 onChangeCube={handleHandColorChange}
               />
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="action-btn"
+                  disabled={isBusy}
+                  onClick={handleValidate}
+                >
+                  Validate 2x2
+                </button>
+              </div>
+              {validNotice && <p className="valid-text">{validNotice}</p>}
             </section>
           )}
 

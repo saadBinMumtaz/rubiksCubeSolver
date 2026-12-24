@@ -253,6 +253,11 @@ p {
   color: var(--cube-red);
 }
 
+.valid-text {
+  font-size: 0.85rem;
+  color: var(--cube-green);
+}
+
 .limit-banner {
   font-size: 0.85rem;
   color: var(--cube-yellow);
