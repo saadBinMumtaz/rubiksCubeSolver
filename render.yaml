@@ -1,0 +1,20 @@
+# Deployment config for Render (Flask backend + React/Vite frontend)
+# Live links (update after first deploy):
+#   Backend API: https://cubemaster-api.onrender.com
+#   Frontend UI: https://cubemaster-web.onrender.com
+services:
+  - type: web
+    name: cubemaster-api
+    env: python
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: gunicorn backend.app:app
+    healthCheckPath: /health
+
+  - type: web
+    name: cubemaster-web
+    env: static
+    buildCommand: cd frontend && npm install && npm run build
+    staticPublishPath: frontend/dist
+    envVars:
+      - key: VITE_API_URL
+        value: https://cubemaster-api.onrender.com
