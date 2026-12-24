@@ -127,6 +127,16 @@ function getStickerHex(letter) {
   return BODY_COLOR;
 }
 
+// Create a plastic-like material (slightly glossy for stickers, matte for inner body)
+function makeFaceMaterial(color) {
+  const isBody = color === BODY_COLOR;
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness: isBody ? 0.72 : 0.35,
+    metalness: 0.05,
+  });
+}
+
 // Build an N x N x N Rubik's cube with stickers colored from cubeState
 function buildCubeGroup(cubeState) {
   const size = cubeState.U.length;
@@ -166,12 +176,12 @@ function buildCubeGroup(cubeState) {
           iz === 0 ? getStickerHex(cubeState.B[last - iy][last - ix]) : BODY_COLOR;
 
         const materials = [
-          new THREE.MeshStandardMaterial({ color: rightColor }),
-          new THREE.MeshStandardMaterial({ color: leftColor }),
-          new THREE.MeshStandardMaterial({ color: upColor }),
-          new THREE.MeshStandardMaterial({ color: downColor }),
-          new THREE.MeshStandardMaterial({ color: frontColor }),
-          new THREE.MeshStandardMaterial({ color: backColor }),
+          makeFaceMaterial(rightColor),
+          makeFaceMaterial(leftColor),
+          makeFaceMaterial(upColor),
+          makeFaceMaterial(downColor),
+          makeFaceMaterial(frontColor),
+          makeFaceMaterial(backColor),
         ];
 
         const cubie = new THREE.Mesh(cubieGeometry, materials);
@@ -249,13 +259,21 @@ function Cube3d({ cubeState, size = 3, activeMove = null, onMoveDone = null }) {
     controls.update();
     controlsRef.current = controls;
 
-    // Basic lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
-    scene.add(ambientLight);
+    // Three-point + hemisphere lighting so every face stays bright from any angle
+    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 0.65);
+    scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    dirLight.position.set(5, 8, 6);
-    scene.add(dirLight);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 0.85);
+    keyLight.position.set(6, 9, 7);
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xe2e8f0, 0.55);
+    fillLight.position.set(-6, -4, -6);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xbfdbfe, 0.35);
+    rimLight.position.set(-4, 6, -5);
+    scene.add(rimLight);
 
     // Render loop also steps any active face turn animation
     let frameId = 0;
