@@ -1,4 +1,6 @@
-// Displays key stats from a solver run (method, status, moves, states, time)
+import { useState } from "react";
+
+// Displays key stats, comparison table, and bar chart for solver runs
 const gridStyle = {
   display: "grid",
   gridTemplateColumns: "repeat(2, 1fr)",
@@ -197,6 +199,138 @@ export function SolverStats({ result = null }) {
   );
 }
 
+const METHOD_COLORS = {
+  bfs: "var(--accent-blue)",
+  dfs: "var(--cube-orange)",
+  reverse: "var(--cube-green)",
+};
+
+const METRIC_OPTIONS = [
+  { key: "explored", label: "States Explored" },
+  { key: "seconds", label: "Time" },
+  { key: "moveCount", label: "Moves" },
+];
+
+const chartBoxStyle = {
+  display: "flex",
+  flexDirection: "column",
+  gap: "10px",
+  padding: "12px",
+  backgroundColor: "var(--bg-stage)",
+  border: "1px solid var(--border-color)",
+  borderRadius: "8px",
+};
+
+const metricRowStyle = {
+  display: "flex",
+  gap: "6px",
+  flexWrap: "wrap",
+};
+
+const metricBtnStyle = {
+  padding: "4px 9px",
+  fontFamily: "var(--font-mono)",
+  fontSize: "0.75rem",
+  fontWeight: 600,
+  color: "var(--text-muted)",
+  backgroundColor: "var(--bg-card)",
+  border: "1px solid var(--border-color)",
+  borderRadius: "6px",
+  cursor: "pointer",
+};
+
+const activeMetricBtnStyle = {
+  ...metricBtnStyle,
+  color: "var(--text-main)",
+  backgroundColor: "var(--accent-blue)",
+  borderColor: "var(--accent-blue)",
+};
+
+const barTrackStyle = {
+  width: "100%",
+  height: "14px",
+  backgroundColor: "var(--bg-card)",
+  border: "1px solid var(--border-color)",
+  borderRadius: "999px",
+  overflow: "hidden",
+};
+
+function formatMetricValue(row, metricKey) {
+  if (metricKey === "seconds") return formatSeconds(row.seconds);
+  if (metricKey === "explored") {
+    return typeof row.explored === "number" ? row.explored.toLocaleString() : "-";
+  }
+  return typeof row.moveCount === "number" ? String(row.moveCount) : "-";
+}
+
+export function CompareBarChart({ rows = [] }) {
+  const [metric, setMetric] = useState("explored");
+
+  if (!rows || rows.length === 0) {
+    return null;
+  }
+
+  const values = rows.map((row) => (typeof row[metric] === "number" ? row[metric] : 0));
+  const maxVal = Math.max(...values, 0);
+
+  return (
+    <div style={chartBoxStyle} aria-label="Solver comparison bar chart">
+      <div style={metricRowStyle} role="group" aria-label="Chart metric">
+        {METRIC_OPTIONS.map((opt) => (
+          <button
+            key={opt.key}
+            type="button"
+            style={metric === opt.key ? activeMetricBtnStyle : metricBtnStyle}
+            onClick={() => setMetric(opt.key)}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+        {rows.map((row) => {
+          const rawVal = typeof row[metric] === "number" ? row[metric] : 0;
+          const percent =
+            maxVal > 0 ? Math.max(rawVal > 0 ? 4 : 0, (rawVal / maxVal) * 100) : 0;
+          const barColor = METHOD_COLORS[row.method] || "var(--accent-blue)";
+
+          return (
+            <div key={row.method} style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontFamily: "var(--font-mono)",
+                  fontSize: "0.78rem",
+                }}
+              >
+                <span style={{ fontWeight: 700, color: "var(--text-main)" }}>
+                  {(row.method || "-").toUpperCase()}
+                </span>
+                <span style={{ color: "var(--text-muted)" }}>
+                  {formatMetricValue(row, metric)}
+                </span>
+              </div>
+              <div style={barTrackStyle}>
+                <div
+                  style={{
+                    width: `${percent}%`,
+                    height: "100%",
+                    backgroundColor: barColor,
+                    borderRadius: "999px",
+                    transition: "width 240ms ease",
+                  }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function Compare({ result = null, comparison = null }) {
   const rows = getComparisonRows(comparison);
 
@@ -204,7 +338,10 @@ function Compare({ result = null, comparison = null }) {
     <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
       {result && <SolverStats result={result} />}
       {rows.length > 0 ? (
-        <CompareTable rows={rows} />
+        <>
+          <CompareTable rows={rows} />
+          <CompareBarChart rows={rows} />
+        </>
       ) : (
         !result && <SolverStats result={null} />
       )}
