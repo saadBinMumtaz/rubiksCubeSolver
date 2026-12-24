@@ -11,25 +11,21 @@ MAX_RECORDED_EVENTS = 250
 
 
 def addReverseEvent(events, eventType, move, inverse, moveStack, maxEvents, forceKeep=False):
-    if len(events) >= maxEvents:
-        if not forceKeep or maxEvents <= 0:
-            return
-        events[-1] = {
-            "step": len(events),
-            "type": eventType,
-            "move": move,
-            "inverse": inverse,
-            "stack": moveStack.toList(),
-        }
+    if len(events) >= maxEvents and (not forceKeep or maxEvents <= 0):
         return
 
-    events.append({
-        "step": len(events) + 1,
+    entry = {
+        "step": len(events) if len(events) >= maxEvents else len(events) + 1,
         "type": eventType,
         "move": move,
         "inverse": inverse,
         "stack": moveStack.toList(),
-    })
+    }
+
+    if len(events) >= maxEvents:
+        events[-1] = entry
+    else:
+        events.append(entry)
 
 
 # Solve a cube by pushing its move history onto a Stack and popping inverses

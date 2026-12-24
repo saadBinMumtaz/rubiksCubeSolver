@@ -68,30 +68,24 @@ def addDfsEvent(
     maxEvents=MAX_RECORDED_EVENTS,
 ):
     isFinalEvent = eventType in ("solved", "limit")
-    if len(events) >= maxEvents:
-        if not isFinalEvent or maxEvents <= 0:
-            return
-        # Replace the last entry so the final solved/limit event is always kept
-        events[-1] = {
-            "step": len(events),
-            "type": eventType,
-            "move": move,
-            "inverse": inverse,
-            "depth": depth,
-            "reason": reason,
-            "stack": pathStack.toList(),
-        }
+    if len(events) >= maxEvents and (not isFinalEvent or maxEvents <= 0):
         return
 
-    events.append({
-        "step": len(events) + 1,
+    entry = {
+        "step": len(events) if len(events) >= maxEvents else len(events) + 1,
         "type": eventType,
         "move": move,
         "inverse": inverse,
         "depth": depth,
         "reason": reason,
         "stack": pathStack.toList(),
-    })
+    }
+
+    if len(events) >= maxEvents:
+        # Replace the last entry so the final solved/limit event is always kept
+        events[-1] = entry
+    else:
+        events.append(entry)
 
 
 # Solve a cube with depth-limited DFS, backtracking, and time/state limits

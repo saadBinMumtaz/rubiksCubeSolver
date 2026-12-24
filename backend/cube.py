@@ -11,32 +11,24 @@ FACE_COLORS = {
 }
 
 
+# Make an N x N 2D grid filled with a starting value
+def makeFilledGrid(size, value=""):
+    return [[value for _ in range(size)] for _ in range(size)]
+
+
 # Make an empty N x N grid
 def makeEmptyGrid(size):
-    grid = []
-    for r in range(size):
-        row = []
-        for c in range(size):
-            row.append("")
-        grid.append(row)
-    return grid
+    return makeFilledGrid(size, "")
 
 
-# Make a solved N x N cube
+# Make a solved N x N cube (each face filled with its starting colour)
 def createSolvedCube(size=3):
-    if size < 2:
-        raise ValueError("Cube size must be at least 2")
+    if isinstance(size, bool) or not isinstance(size, int) or size < 2:
+        raise ValueError("Cube size must be an integer of at least 2")
 
     cube = {}
     for face in FACE_ORDER:
-        color = FACE_COLORS[face]
-        grid = []
-        for r in range(size):
-            row = []
-            for c in range(size):
-                row.append(color)
-            grid.append(row)
-        cube[face] = grid
+        cube[face] = makeFilledGrid(size, FACE_COLORS[face])
 
     return cube
 
