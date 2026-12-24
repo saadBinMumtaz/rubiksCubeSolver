@@ -47,6 +47,7 @@ def solveReverse(cube, historyMoves, maxEvents=MAX_RECORDED_EVENTS):
             "seconds": elapsed,
             "status": "solved",
             "method": "reverse",
+            "alreadySolved": True,
         }
 
     # Push all moves from the scramble / history onto our custom Stack
@@ -86,6 +87,7 @@ def solveReverse(cube, historyMoves, maxEvents=MAX_RECORDED_EVENTS):
         "seconds": elapsed,
         "status": status,
         "method": "reverse",
+        "alreadySolved": False,
     }
 
 

@@ -108,6 +108,7 @@ def solveDfs(
             "seconds": elapsed,
             "status": "solved",
             "method": "dfs",
+            "alreadySolved": True,
         }
 
     allowedMoves = getAllowedMoves(size)
@@ -204,6 +205,7 @@ def solveDfs(
         "seconds": elapsed,
         "status": status,
         "method": "dfs",
+        "alreadySolved": False,
     }
 
 
