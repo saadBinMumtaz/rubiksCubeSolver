@@ -82,6 +82,7 @@ const actionBannerStyle = {
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
+  flexWrap: "wrap",
   gap: "8px",
   padding: "8px 10px",
   borderRadius: "8px",
@@ -120,7 +121,8 @@ const controlsRowStyle = {
 };
 
 const smallBtnStyle = {
-  padding: "5px 10px",
+  minHeight: "36px",
+  padding: "6px 12px",
   fontFamily: "var(--font-mono)",
   fontSize: "0.78rem",
   fontWeight: 600,

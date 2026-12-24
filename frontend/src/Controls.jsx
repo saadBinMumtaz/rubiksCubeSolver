@@ -46,14 +46,15 @@ const sectionTitleStyle = {
 
 const gridStyle = {
   display: "grid",
-  gridTemplateColumns: "repeat(6, 1fr)",
+  gridTemplateColumns: "repeat(auto-fit, minmax(46px, 1fr))",
   gap: "6px",
 };
 
 const buttonStyle = {
-  padding: "7px 4px",
+  minHeight: "40px",
+  padding: "8px 4px",
   fontFamily: "var(--font-mono)",
-  fontSize: "0.8rem",
+  fontSize: "0.82rem",
   fontWeight: 600,
   color: "var(--text-main)",
   backgroundColor: "var(--bg-stage)",

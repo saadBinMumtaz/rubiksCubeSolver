@@ -218,7 +218,8 @@ const resetBtnStyle = {
   top: "10px",
   right: "10px",
   zIndex: 2,
-  padding: "6px 10px",
+  minHeight: "36px",
+  padding: "6px 12px",
   fontFamily: "var(--font-mono)",
   fontSize: "0.78rem",
   fontWeight: 600,
@@ -337,19 +338,28 @@ function Cube3d({
     }
     frameId = requestAnimationFrame(animate);
 
-    // Update camera and renderer on resize
+    // Update camera and renderer on window or container resize (e.g. phone rotation)
     function handleResize() {
-      const newWidth = container.clientWidth || 500;
-      const newHeight = container.clientHeight || 380;
+      const newWidth = container.clientWidth || 320;
+      const newHeight = container.clientHeight || 280;
       camera.aspect = newWidth / newHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(newWidth, newHeight);
     }
     window.addEventListener("resize", handleResize);
 
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(handleResize);
+      resizeObserver.observe(container);
+    }
+
     return () => {
       cancelAnimationFrame(frameId);
       window.removeEventListener("resize", handleResize);
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
       turnAnimRef.current = null;
       controls.dispose();
       if (renderer.domElement.parentNode === container) {
@@ -458,7 +468,7 @@ function Cube3d({
   }, [activeMove, cubeState, size, turnDurationMs]);
 
   return (
-    <div style={{ position: "relative", width: "100%", height: "380px" }}>
+    <div style={{ position: "relative", width: "100%", height: "clamp(260px, 58vw, 380px)" }}>
       <button
         type="button"
         style={resetBtnStyle}
@@ -475,6 +485,7 @@ function Cube3d({
           borderRadius: "8px",
           overflow: "hidden",
           cursor: "grab",
+          touchAction: "none",
         }}
       />
     </div>

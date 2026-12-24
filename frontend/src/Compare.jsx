@@ -3,7 +3,7 @@ import { useState } from "react";
 // Displays key stats, comparison table, and bar chart for solver runs
 const gridStyle = {
   display: "grid",
-  gridTemplateColumns: "repeat(2, 1fr)",
+  gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
   gap: "8px",
 };
 
@@ -228,9 +228,10 @@ const metricRowStyle = {
 };
 
 const metricBtnStyle = {
-  padding: "4px 9px",
+  minHeight: "34px",
+  padding: "6px 10px",
   fontFamily: "var(--font-mono)",
-  fontSize: "0.75rem",
+  fontSize: "0.76rem",
   fontWeight: 600,
   color: "var(--text-muted)",
   backgroundColor: "var(--bg-card)",
