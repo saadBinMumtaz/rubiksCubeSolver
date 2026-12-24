@@ -203,6 +203,32 @@ function buildCubeGroup(cubeState) {
   return group;
 }
 
+// Calculate the default angled camera position for a given cube size
+function getDefaultCameraPosition(cubeSize) {
+  const dist = cubeSize * 2.1;
+  return {
+    x: dist,
+    y: dist * 0.85,
+    z: dist * 1.15,
+  };
+}
+
+const resetBtnStyle = {
+  position: "absolute",
+  top: "10px",
+  right: "10px",
+  zIndex: 2,
+  padding: "6px 10px",
+  fontFamily: "var(--font-mono)",
+  fontSize: "0.78rem",
+  fontWeight: 600,
+  color: "var(--text-main)",
+  backgroundColor: "rgba(30, 41, 59, 0.88)",
+  border: "1px solid var(--border-color)",
+  borderRadius: "6px",
+  cursor: "pointer",
+};
+
 // 3D canvas that draws the cube, rotates with mouse, and animates turns
 function Cube3d({
   cubeState,
@@ -358,14 +384,30 @@ function Cube3d({
     // Adjust zoom distance when cube size changes
     const prevSize = scene.userData.cubeSize;
     if (prevSize !== activeSize) {
-      const dist = activeSize * 2.1;
-      camera.position.set(dist, dist * 0.85, dist * 1.15);
+      const pos = getDefaultCameraPosition(activeSize);
+      camera.position.set(pos.x, pos.y, pos.z);
+      controls.target.set(0, 0, 0);
       controls.minDistance = activeSize * 1.3;
       controls.maxDistance = activeSize * 5;
       controls.update();
       scene.userData.cubeSize = activeSize;
     }
   }, [cubeState, size]);
+
+  // Reset the camera angle and zoom back to the default view
+  function handleResetView() {
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    if (!camera || !controls) {
+      return;
+    }
+
+    const activeSize = cubeState ? cubeState.U.length : size;
+    const pos = getDefaultCameraPosition(activeSize);
+    camera.position.set(pos.x, pos.y, pos.z);
+    controls.target.set(0, 0, 0);
+    controls.update();
+  }
 
   // Start a face turn animation when activeMove changes
   useEffect(() => {
@@ -416,16 +458,26 @@ function Cube3d({
   }, [activeMove, cubeState, size, turnDurationMs]);
 
   return (
-    <div
-      ref={mountRef}
-      style={{
-        width: "100%",
-        height: "380px",
-        borderRadius: "8px",
-        overflow: "hidden",
-        cursor: "grab",
-      }}
-    />
+    <div style={{ position: "relative", width: "100%", height: "380px" }}>
+      <button
+        type="button"
+        style={resetBtnStyle}
+        onClick={handleResetView}
+        aria-label="Reset 3D camera view"
+      >
+        Reset View
+      </button>
+      <div
+        ref={mountRef}
+        style={{
+          width: "100%",
+          height: "100%",
+          borderRadius: "8px",
+          overflow: "hidden",
+          cursor: "grab",
+        }}
+      />
+    </div>
   );
 }
 
