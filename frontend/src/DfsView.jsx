@@ -46,8 +46,36 @@ const itemStyle = {
 const topItemStyle = {
   ...itemStyle,
   borderColor: "var(--accent-blue)",
-  backgroundColor: "rgba(59, 130, 246, 0.16)",
+  backgroundColor: "rgba(59, 130, 246, 0.2)",
+  boxShadow: "0 0 0 1px rgba(59, 130, 246, 0.35)",
   transition: "all 200ms ease",
+};
+
+const emptyCardStyle = {
+  padding: "16px 12px",
+  textAlign: "center",
+  backgroundColor: "var(--bg-stage)",
+  border: "1px dashed var(--border-color)",
+  borderRadius: "8px",
+  color: "var(--text-muted)",
+  fontSize: "0.86rem",
+};
+
+const progressTrackStyle = {
+  width: "100%",
+  height: "5px",
+  backgroundColor: "var(--bg-stage)",
+  borderRadius: "999px",
+  overflow: "hidden",
+};
+
+const topPillStyle = {
+  padding: "2px 6px",
+  borderRadius: "999px",
+  fontSize: "0.7rem",
+  fontWeight: 700,
+  color: "var(--text-main)",
+  backgroundColor: "var(--accent-blue)",
 };
 
 const baseBannerStyle = {
@@ -173,7 +201,9 @@ function DfsView({ events = [], stepIndex = null, stepDelayMs = 450 }) {
   if (!events || events.length === 0) {
     return (
       <div style={containerStyle}>
-        <p>Run the DFS solver to see its search stack and backtracking steps.</p>
+        <div style={emptyCardStyle}>
+          Run the DFS solver to watch its search stack and backtracking steps.
+        </div>
       </div>
     );
   }
@@ -196,6 +226,13 @@ function DfsView({ events = [], stepIndex = null, stepDelayMs = 450 }) {
   // Show the deepest move (top of DFS stack) first
   const topToBottom = [...stackItems].reverse();
   const recentTrail = events.slice(Math.max(0, safeIndex - 3), safeIndex + 1);
+  const progressPct = ((safeIndex + 1) / events.length) * 100;
+  const progressColor =
+    currentEvent && currentEvent.type === "backtrack"
+      ? "var(--cube-orange)"
+      : currentEvent && currentEvent.type === "solved"
+        ? "var(--cube-green)"
+        : "var(--accent-blue)";
   const bannerStyle =
     (currentEvent && bannerStylesByType[currentEvent.type]) || baseBannerStyle;
 
@@ -217,6 +254,17 @@ function DfsView({ events = [], stepIndex = null, stepDelayMs = 450 }) {
         <span>
           Depth: {depth} | Backtracks: {backtrackCount}
         </span>
+      </div>
+
+      <div style={progressTrackStyle} aria-hidden="true">
+        <div
+          style={{
+            width: `${progressPct}%`,
+            height: "100%",
+            backgroundColor: progressColor,
+            transition: "width 200ms ease",
+          }}
+        />
       </div>
 
       {/* Highlight push vs backtrack vs solved vs limit */}
@@ -245,7 +293,11 @@ function DfsView({ events = [], stepIndex = null, stepDelayMs = 450 }) {
           </button>
           <button
             type="button"
-            style={smallBtnStyle}
+            style={{
+              ...smallBtnStyle,
+              opacity: safeIndex <= 0 ? 0.45 : 1,
+              cursor: safeIndex <= 0 ? "not-allowed" : "pointer",
+            }}
             disabled={safeIndex <= 0}
             onClick={() => {
               setIsPlaying(false);
@@ -256,7 +308,11 @@ function DfsView({ events = [], stepIndex = null, stepDelayMs = 450 }) {
           </button>
           <button
             type="button"
-            style={smallBtnStyle}
+            style={{
+              ...smallBtnStyle,
+              opacity: safeIndex >= events.length - 1 ? 0.45 : 1,
+              cursor: safeIndex >= events.length - 1 ? "not-allowed" : "pointer",
+            }}
             disabled={safeIndex >= events.length - 1}
             onClick={() => {
               setIsPlaying(false);
@@ -288,9 +344,13 @@ function DfsView({ events = [], stepIndex = null, stepDelayMs = 450 }) {
             return (
               <div key={`${level}-${move}`} style={isTop ? topItemStyle : itemStyle}>
                 <span>{move}</span>
-                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                  {isTop ? `TOP (d=${level})` : `d=${level}`}
-                </span>
+                {isTop ? (
+                  <span style={topPillStyle}>TOP d={level}</span>
+                ) : (
+                  <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                    d={level}
+                  </span>
+                )}
               </div>
             );
           })

@@ -46,8 +46,36 @@ const itemStyle = {
 const topItemStyle = {
   ...itemStyle,
   borderColor: "var(--accent-blue)",
-  backgroundColor: "rgba(59, 130, 246, 0.16)",
+  backgroundColor: "rgba(59, 130, 246, 0.2)",
+  boxShadow: "0 0 0 1px rgba(59, 130, 246, 0.35)",
   transition: "transform 220ms ease, background-color 220ms ease",
+};
+
+const emptyCardStyle = {
+  padding: "16px 12px",
+  textAlign: "center",
+  backgroundColor: "var(--bg-stage)",
+  border: "1px dashed var(--border-color)",
+  borderRadius: "8px",
+  color: "var(--text-muted)",
+  fontSize: "0.86rem",
+};
+
+const progressTrackStyle = {
+  width: "100%",
+  height: "5px",
+  backgroundColor: "var(--bg-stage)",
+  borderRadius: "999px",
+  overflow: "hidden",
+};
+
+const topPillStyle = {
+  padding: "2px 6px",
+  borderRadius: "999px",
+  fontSize: "0.7rem",
+  fontWeight: 700,
+  color: "var(--text-main)",
+  backgroundColor: "var(--accent-blue)",
 };
 
 const actionBannerStyle = {
@@ -134,7 +162,9 @@ function StackView({ events = [], stepIndex = null, stepDelayMs = 600 }) {
   if (!events || events.length === 0) {
     return (
       <div style={containerStyle}>
-        <p>Run the Reverse solver to see moves pushed and popped on the stack.</p>
+        <div style={emptyCardStyle}>
+          Run the Reverse solver to watch moves pushed and popped on the LIFO stack.
+        </div>
       </div>
     );
   }
@@ -147,6 +177,7 @@ function StackView({ events = [], stepIndex = null, stepDelayMs = 600 }) {
 
   // Reverse a copy so the top of the stack appears first visually
   const topToBottom = [...stackItems].reverse();
+  const progressPct = ((safeIndex + 1) / events.length) * 100;
 
   function handleTogglePlay() {
     if (localIndex >= events.length - 1) {
@@ -164,6 +195,17 @@ function StackView({ events = [], stepIndex = null, stepDelayMs = 600 }) {
           Step {safeIndex + 1} / {events.length}
         </span>
         <span>Size: {stackItems.length}</span>
+      </div>
+
+      <div style={progressTrackStyle} aria-hidden="true">
+        <div
+          style={{
+            width: `${progressPct}%`,
+            height: "100%",
+            backgroundColor: isPop ? "var(--cube-green)" : "var(--accent-blue)",
+            transition: "width 200ms ease",
+          }}
+        />
       </div>
 
       {/* Show the active push or pop-to-inverse conversion */}
@@ -198,7 +240,11 @@ function StackView({ events = [], stepIndex = null, stepDelayMs = 600 }) {
           </button>
           <button
             type="button"
-            style={smallBtnStyle}
+            style={{
+              ...smallBtnStyle,
+              opacity: safeIndex <= 0 ? 0.45 : 1,
+              cursor: safeIndex <= 0 ? "not-allowed" : "pointer",
+            }}
             disabled={safeIndex <= 0}
             onClick={() => {
               setIsPlaying(false);
@@ -209,7 +255,11 @@ function StackView({ events = [], stepIndex = null, stepDelayMs = 600 }) {
           </button>
           <button
             type="button"
-            style={smallBtnStyle}
+            style={{
+              ...smallBtnStyle,
+              opacity: safeIndex >= events.length - 1 ? 0.45 : 1,
+              cursor: safeIndex >= events.length - 1 ? "not-allowed" : "pointer",
+            }}
             disabled={safeIndex >= events.length - 1}
             onClick={() => {
               setIsPlaying(false);
@@ -241,9 +291,13 @@ function StackView({ events = [], stepIndex = null, stepDelayMs = 600 }) {
             return (
               <div key={`${slotNumber}-${move}`} style={isTop ? topItemStyle : itemStyle}>
                 <span>{move}</span>
-                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                  {isTop ? "TOP" : `#${slotNumber}`}
-                </span>
+                {isTop ? (
+                  <span style={topPillStyle}>TOP</span>
+                ) : (
+                  <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                    #{slotNumber}
+                  </span>
+                )}
               </div>
             );
           })
