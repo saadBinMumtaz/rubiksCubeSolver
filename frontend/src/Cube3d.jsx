@@ -14,6 +14,14 @@ const STICKER_COLORS = {
 const BODY_COLOR = 0x1f2937;
 const TURN_DURATION_MS = 260;
 
+// Smooth cubic ease-in-out curve so face turns accelerate and settle naturally
+function easeInOutCubic(t) {
+  if (t < 0.5) {
+    return 4 * t * t * t;
+  }
+  return 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
 // Axis, clockwise direction, and outer side for each of the 6 faces
 const FACE_TURN_INFO = {
   U: { axis: "y", dir: -1, highSide: true },
@@ -25,7 +33,7 @@ const FACE_TURN_INFO = {
 };
 
 // Parse an outer or inner layer move like "U", "R'", "F2", "2R", or "2U'"
-function parseMoveTurn(moveText, size) {
+function parseMoveTurn(moveText, size, baseDuration = TURN_DURATION_MS) {
   if (!moveText || typeof moveText !== "string") {
     return null;
   }
@@ -75,7 +83,7 @@ function parseMoveTurn(moveText, size) {
     layer,
     layerIndex,
     angle,
-    duration: suffix === "2" ? TURN_DURATION_MS * 1.4 : TURN_DURATION_MS,
+    duration: suffix === "2" ? baseDuration * 1.4 : baseDuration,
   };
 }
 
@@ -196,7 +204,13 @@ function buildCubeGroup(cubeState) {
 }
 
 // 3D canvas that draws the cube, rotates with mouse, and animates turns
-function Cube3d({ cubeState, size = 3, activeMove = null, onMoveDone = null }) {
+function Cube3d({
+  cubeState,
+  size = 3,
+  activeMove = null,
+  onMoveDone = null,
+  turnDurationMs = TURN_DURATION_MS,
+}) {
   const mountRef = useRef(null);
   const sceneRef = useRef(null);
   const cameraRef = useRef(null);
@@ -283,8 +297,9 @@ function Cube3d({ cubeState, size = 3, activeMove = null, onMoveDone = null }) {
       const anim = turnAnimRef.current;
       if (anim) {
         const elapsed = now - anim.startTime;
-        const progress = Math.min(elapsed / anim.duration, 1);
-        anim.pivot.rotation[anim.axis] = anim.angle * progress;
+        const progress = anim.duration <= 0 ? 1 : Math.min(elapsed / anim.duration, 1);
+        const eased = easeInOutCubic(progress);
+        anim.pivot.rotation[anim.axis] = anim.angle * eased;
 
         if (progress >= 1) {
           finishTurnAnimation();
@@ -361,7 +376,11 @@ function Cube3d({ cubeState, size = 3, activeMove = null, onMoveDone = null }) {
 
     const moveText = typeof activeMove === "string" ? activeMove : activeMove.move;
     const activeSize = cubeState ? cubeState.U.length : size;
-    const turn = parseMoveTurn(moveText, activeSize);
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const turn = parseMoveTurn(moveText, activeSize, prefersReduced ? 0 : turnDurationMs);
     if (!turn) {
       return;
     }
@@ -394,7 +413,7 @@ function Cube3d({ cubeState, size = 3, activeMove = null, onMoveDone = null }) {
       pivot,
       cubies,
     };
-  }, [activeMove, cubeState, size]);
+  }, [activeMove, cubeState, size, turnDurationMs]);
 
   return (
     <div
