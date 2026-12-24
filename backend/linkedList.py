@@ -1,7 +1,8 @@
 from backend.moves import getInverseMove
 
 
-# Node in a doubly linked list representing one cube move
+# Node in a doubly linked list representing one cube move.
+# Each node links both backward (prev) and forward (next) so undo and redo are O(1).
 class MoveNode:
     def __init__(self, move):
         self.move = move
@@ -9,7 +10,11 @@ class MoveNode:
         self.next = None
 
 
-# Doubly linked list that stores the player's move history
+# Doubly linked list that stores the player's move history with Undo and Redo.
+# Pointers:
+# - head: first move in history
+# - tail: last move in history (including undone redo nodes)
+# - current: the active move right now (None means before the first move)
 class MoveHistory:
     def __init__(self):
         self.head = None
@@ -17,36 +22,38 @@ class MoveHistory:
         self.current = None
         self.size = 0
 
-    # Add a new move after current (drops any old redo branch if we had undone)
+    # Append a new move right after current.
+    # If the user previously undid moves, any old redo nodes after current are dropped.
     def addMove(self, move):
         node = MoveNode(move)
 
         if self.current is None:
-            # Either list was empty or everything was undone
+            # History was empty or everything was undone back to the start
             self.head = node
             self.tail = node
             self.current = node
             self.size = 1
             return
 
-        # Drop any redo nodes that come after current
+        # Count and unlink any future redo nodes after current
         dropped = 0
         temp = self.current.next
         while temp is not None:
             dropped += 1
             temp = temp.next
 
+        # Link the new node as the new tail and move current to it
         self.current.next = node
         node.prev = self.current
         self.tail = node
         self.current = node
         self.size = self.size - dropped + 1
 
-    # Check if there is a move that can be undone
+    # Return True if current points to a move that can be undone - O(1)
     def canUndo(self):
         return self.current is not None
 
-    # Check if there is a previously undone move that can be redone
+    # Return True if there is an undone node ahead of current - O(1)
     def canRedo(self):
         if self.head is None:
             return False
@@ -54,7 +61,7 @@ class MoveHistory:
             return True
         return self.current.next is not None
 
-    # Step back one move and return the inverse move needed to revert the cube
+    # Move current one step backward (prev) and return the inverse move to revert the cube - O(1)
     def undo(self):
         if not self.canUndo():
             return None
@@ -63,19 +70,20 @@ class MoveHistory:
         self.current = self.current.prev
         return getInverseMove(undoneMove)
 
-    # Step forward one move and return the move to re-apply to the cube
+    # Move current one step forward (next) and return the move to re-apply to the cube - O(1)
     def redo(self):
         if not self.canRedo():
             return None
 
         if self.current is None:
+            # Stepping forward from before the first move enters at head
             self.current = self.head
         else:
             self.current = self.current.next
 
         return self.current.move
 
-    # Return only the active moves from head up to current
+    # Walk from head to current and return only the active moves - O(n)
     def getActiveMoves(self):
         if self.current is None:
             return []
