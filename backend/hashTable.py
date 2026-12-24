@@ -1,4 +1,9 @@
-# Simple hash table using separate chaining (list of buckets)
+# Hash Table with Separate Chaining
+# Used by BFS to store visited cube state keys so repeats are skipped in O(1) average time.
+# - hashKey(key): converts the key string to a bucket index (0 .. capacity - 1).
+# - Separate chaining: each bucket is a list of [key, value] pairs to handle collisions.
+# - Resizing: when (count + 1) / capacity exceeds maxLoadFactor (0.75), the table
+#   doubles its bucket count and re-inserts all existing keys at their new indices.
 class HashTable:
     def __init__(self, capacity=16, maxLoadFactor=0.75):
         if capacity < 1:

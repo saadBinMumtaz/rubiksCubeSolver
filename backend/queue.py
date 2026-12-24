@@ -1,4 +1,9 @@
-# Simple FIFO (first-in, first-out) queue used by BFS
+# Queue (FIFO: First In, First Out)
+# Used by BFS so cube states are explored strictly level by level (shortest path first).
+# - enqueue(item): adds to the back in O(1) time.
+# - dequeue(): reads items[head] and advances head in O(1) amortized time
+#   (instead of list.pop(0), which would shift every remaining element left in O(n)).
+# - Compaction: drops old slots when head > 64 and at least half the list is unused.
 class Queue:
     def __init__(self):
         # items stores queued values; head tracks the front index

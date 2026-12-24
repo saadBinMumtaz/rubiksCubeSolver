@@ -1,4 +1,8 @@
-# One node in the search tree built by BFS
+# Search Tree Node and Path Rebuilding
+# Used by BFS (and Two-Way BFS) to link every discovered cube state back to its parent.
+# - Each node stores state, parent, move, depth, and children.
+# - Instead of copying the entire move list into every node, rebuildPath(node) walks
+#   backward through parent links from the goal node to the root and reverses the moves.
 class TreeNode:
     def __init__(self, state, parent=None, move=None):
         self.state = state
