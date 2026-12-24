@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { applyCubeMoves, checkHealth, createCube, scrambleCube, solveCube, validateCube } from "./api.js";
+import { applyCubeMove, applyCubeMoves, checkHealth, createCube, scrambleCube, solveCube, validateCube } from "./api.js";
 import ColorPicker from "./ColorPicker.jsx";
 import Cube3d from "./Cube3d.jsx";
+import Drag from "./Drag.jsx";
 import Picker, { SolverPicker } from "./Picker.jsx";
 import Player from "./Player.jsx";
 import QueueView from "./QueueView.jsx";
@@ -274,6 +275,29 @@ function App() {
     }
   }
 
+  // Apply one manual move (from drag or swipe) via the backend API
+  async function handleTurnMove(move) {
+    if (!cubeState) {
+      setErrorText("Backend must be online to turn layers.");
+      return;
+    }
+
+    setErrorText("");
+    setValidNotice("");
+
+    try {
+      const data = await applyCubeMove(cubeState, move);
+      setCubeState(data.cube);
+      setScrambleMoves((prev) => [...prev, move]);
+      setSolveResult(null);
+      setSolveStartCube(null);
+      setCurrentStep(0);
+      setApiStatus("online");
+    } catch (err) {
+      setErrorText(err.message || "Could not apply move.");
+    }
+  }
+
   // Run the selected solver (BFS, DFS, or Reverse) on the current cube
   async function handleSolve() {
     if (!cubeState) {
@@ -342,6 +366,11 @@ function App() {
           <div className="stage-box">
             <Cube3d cubeState={cubeState} size={cubeSize} />
           </div>
+          <Drag
+            size={cubeSize}
+            disabled={isBusy}
+            onTurnMove={handleTurnMove}
+          />
         </section>
 
         <aside className="side-panel">

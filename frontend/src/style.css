@@ -496,6 +496,49 @@ p {
   cursor: pointer;
 }
 
+/* Drag and swipe pad to turn cube layers */
+.drag-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.drag-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.drag-pad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  background-color: var(--bg-stage);
+  border: 1px dashed var(--accent-blue);
+  border-radius: 8px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.drag-pad:active {
+  cursor: grabbing;
+  color: var(--text-main);
+}
+
+.drag-pad small {
+  color: var(--cube-green);
+}
+
 .dsa-key {
   color: var(--text-muted);
 }
