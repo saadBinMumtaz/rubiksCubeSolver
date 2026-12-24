@@ -1,4 +1,4 @@
-from backend.bfs import solveBfs
+from backend.bfs import solveBfs, solveTwoWayBfs
 from backend.moves import applyMove
 from backend.scramble import scrambleCube
 from backend.state import copyCube, isSolved
@@ -39,6 +39,29 @@ def runShortScrambleChecks():
     print(f"Limit check OK: status={limitResult['status']}, explored={limitResult['explored']}")
 
 
+# Run Two-Way BFS on random 20-move 2x2 scrambles and verify each solution
+def runTwoWay2x2Checks(count=5):
+    for seed in range(count):
+        cube, _ = scrambleCube(2, length=20, seed=100 + seed)
+        result = solveTwoWayBfs(cube)
+
+        assert result["method"] == "two_way_bfs"
+        assert result["status"] == "solved", (
+            f"Two-way BFS failed on seed={100 + seed}: {result['status']}"
+        )
+
+        checkCube = copyCube(cube)
+        for move in result["moves"]:
+            applyMove(checkCube, move)
+        assert isSolved(checkCube), f"Two-way BFS moves did not solve seed={100 + seed}"
+
+        print(
+            f"2x2 two-way (seed={100 + seed}): solved in {len(result['moves'])} moves, "
+            f"explored={result['explored']}, time={result['seconds']}s"
+        )
+
+
 if __name__ == "__main__":
     runShortScrambleChecks()
-    print("All BFS short scramble checks OK")
+    runTwoWay2x2Checks(5)
+    print("All BFS and Two-Way BFS checks OK")
