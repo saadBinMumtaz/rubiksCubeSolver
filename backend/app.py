@@ -3,6 +3,7 @@ import random
 from flask import Flask, jsonify, request
 
 from backend.bfs import solveBfs
+from backend.compare import compareSolvers
 from backend.cube import FACE_ORDER, createSolvedCube
 from backend.dfs import solveDfs
 from backend.moves import applyMove, applyMoves
@@ -228,6 +229,23 @@ def validateCubeRoute():
         "message": message,
         "size": size,
     }), 200
+
+
+# Run BFS, DFS, and Reverse on the same cube and return comparison stats
+@app.route("/cube/compare", methods=["POST"])
+def compareCubeRoute():
+    data = request.get_json(silent=True) or {}
+    cube = data.get("cube")
+
+    if not isValidCubeShape(cube):
+        return jsonify({"error": "Valid cube state is required"}), 400
+
+    historyMoves = data.get("historyMoves", [])
+    if not isinstance(historyMoves, list) or any(not isinstance(m, str) for m in historyMoves):
+        return jsonify({"error": "historyMoves must be a list of move strings"}), 400
+
+    comparison = compareSolvers(cube, historyMoves=historyMoves)
+    return jsonify(comparison), 200
 
 
 if __name__ == "__main__":
