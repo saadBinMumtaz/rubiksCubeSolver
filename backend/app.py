@@ -8,6 +8,7 @@ from backend.dfs import solveDfs
 from backend.moves import applyMove, applyMoves
 from backend.reverse import solveReverse
 from backend.state import copyCube, getStateKey, isSolved
+from backend.validate import checkColorCounts, validate2x2Cube
 
 # Supported cube sizes and solver methods in CubeMaster
 ALLOWED_SIZES = [2, 3, 4, 5]
@@ -205,6 +206,28 @@ def solveCubeRoute():
         result = solveReverse(cube, historyMoves)
 
     return jsonify(result), 200
+
+
+# Validate sticker counts (and corner pieces/twist for 2x2 cubes)
+@app.route("/cube/validate", methods=["POST"])
+def validateCubeRoute():
+    data = request.get_json(silent=True) or {}
+    cube = data.get("cube")
+
+    if not isValidCubeShape(cube):
+        return jsonify({"valid": False, "error": "Valid cube state is required"}), 400
+
+    size = len(cube["U"])
+    if size == 2:
+        ok, message = validate2x2Cube(cube)
+    else:
+        ok, message = checkColorCounts(cube)
+
+    return jsonify({
+        "valid": ok,
+        "message": message,
+        "size": size,
+    }), 200
 
 
 if __name__ == "__main__":
