@@ -86,6 +86,36 @@ def check2x2CornerPieces(cube):
     return True, "OK"
 
 
+# Check that the sum of all 8 corner twists is a multiple of 3
+def check2x2CornerTwist(cube):
+    ok, message = check2x2CornerPieces(cube)
+    if not ok:
+        return False, message
+
+    totalTwist = 0
+    for triple in get2x2CornerColors(cube):
+        twist = -1
+        for i in range(3):
+            if triple[i] in ("W", "Y"):
+                twist = i
+                break
+
+        if twist == -1:
+            return False, "Corner is missing a top/bottom color"
+
+        totalTwist += twist
+
+    if totalTwist % 3 != 0:
+        return False, "2x2 corners have an invalid twist (unsolvable)"
+
+    return True, "OK"
+
+
+# Run all 2x2 validation checks (colors, corner pieces, and corner twist)
+def validate2x2Cube(cube):
+    return check2x2CornerTwist(cube)
+
+
 # Check that only valid colors are used and each color appears N*N times
 def checkColorCounts(cube):
     ok, message = checkCubeShape(cube)
@@ -147,6 +177,36 @@ def check2x2CornerPieces(cube):
     return True, "OK"
 
 
+# Check that the sum of all 8 corner twists is a multiple of 3
+def check2x2CornerTwist(cube):
+    ok, message = check2x2CornerPieces(cube)
+    if not ok:
+        return False, message
+
+    totalTwist = 0
+    for triple in get2x2CornerColors(cube):
+        twist = -1
+        for i in range(3):
+            if triple[i] in ("W", "Y"):
+                twist = i
+                break
+
+        if twist == -1:
+            return False, "Corner is missing a top/bottom color"
+
+        totalTwist += twist
+
+    if totalTwist % 3 != 0:
+        return False, "2x2 corners have an invalid twist (unsolvable)"
+
+    return True, "OK"
+
+
+# Run all 2x2 validation checks (colors, corner pieces, and corner twist)
+def validate2x2Cube(cube):
+    return check2x2CornerTwist(cube)
+
+
 if __name__ == "__main__":
     for n in [2, 3, 4, 5]:
         cube = createSolvedCube(n)
@@ -168,10 +228,10 @@ if __name__ == "__main__":
     ok, msg = checkColorCounts(badColor)
     assert not ok and "Unknown sticker color" in msg
 
-    # Check 2x2 corner pieces across 20 random scrambles
-    for seed in range(20):
+    # Check 2x2 corner pieces and twist across 50 random scrambles
+    for seed in range(50):
         c2, _ = scrambleCube(2, length=20, seed=seed)
-        ok, msg = check2x2CornerPieces(c2)
+        ok, msg = validate2x2Cube(c2)
         assert ok, msg
 
     # Swapping two stickers from different corners keeps color counts valid but breaks corner pieces
@@ -181,4 +241,16 @@ if __name__ == "__main__":
     ok, msg = check2x2CornerPieces(badPiece)
     assert not ok and "Invalid corner piece" in msg
 
-    print("Color count and 2x2 corner piece checks OK")
+    # Twisting one corner in place keeps color counts and pieces valid, but fails twist check
+    twisted = createSolvedCube(2)
+    twisted["U"][1][1], twisted["R"][0][0], twisted["F"][0][1] = (
+        twisted["F"][0][1],
+        twisted["U"][1][1],
+        twisted["R"][0][0],
+    )
+    assert checkColorCounts(twisted)[0] is True
+    assert check2x2CornerPieces(twisted)[0] is True
+    ok, msg = validate2x2Cube(twisted)
+    assert not ok and "twist" in msg
+
+    print("Color count, 2x2 corner piece, and twist checks OK")
