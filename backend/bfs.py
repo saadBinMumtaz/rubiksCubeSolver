@@ -2,11 +2,12 @@ import time
 
 from backend.cube import createSolvedCube, getCubeSize
 from backend.hashTable import HashTable
-from backend.moves import applyMove, applyMoves
+from backend.moves import applyMove, applyMoves, getInverseMove
 from backend.queue import Queue
 from backend.scramble import getAllowedMoves
 from backend.state import copyCube, getStateKey, isSolved
 from backend.tree import TreeNode, rebuildPath
+from backend.validate import validate2x2Cube
 
 
 # Default time, state, and event recording limits
@@ -51,6 +52,142 @@ def build2x2GoalFromFixedCorner(cube):
         goal[face] = [[color, color], [color, color]]
 
     return goal
+
+
+# Expand one full BFS depth level; returns (meetNode, otherNode, stopReason, explored)
+def expandTwoWayLevel(
+    queue,
+    ownVisited,
+    otherVisited,
+    explored,
+    startTime,
+    maxSeconds,
+    maxStates,
+):
+    levelCount = queue.getSize()
+
+    for _ in range(levelCount):
+        currentNode = queue.dequeue()
+
+        for move in TWO_WAY_2X2_MOVES:
+            if (time.perf_counter() - startTime) >= maxSeconds:
+                return None, None, "time_limit", explored
+
+            if explored >= maxStates:
+                return None, None, "state_limit", explored
+
+            nextCube = copyCube(currentNode.state)
+            applyMove(nextCube, move)
+            nextKey = getStateKey(nextCube)
+
+            if ownVisited.contains(nextKey):
+                continue
+
+            explored += 1
+            childNode = currentNode.addChild(nextCube, move)
+            ownVisited.add(nextKey, childNode)
+
+            if otherVisited.contains(nextKey):
+                return childNode, otherVisited.get(nextKey), None, explored
+
+            queue.enqueue(childNode)
+
+    return None, None, None, explored
+
+
+# Solve any valid 2x2 cube using Two-Way BFS (forward from start, backward from goal)
+def solveTwoWayBfs(
+    cube,
+    maxSeconds=DEFAULT_TIME_LIMIT,
+    maxStates=DEFAULT_STATE_LIMIT,
+):
+    startTime = time.perf_counter()
+    workCube = copyCube(cube)
+
+    ok, _ = validate2x2Cube(workCube)
+    if not ok:
+        elapsed = round(time.perf_counter() - startTime, 6)
+        return {
+            "moves": [],
+            "events": [],
+            "explored": 0,
+            "seconds": elapsed,
+            "status": "invalid",
+            "method": "two_way_bfs",
+        }
+
+    if isSolved(workCube):
+        elapsed = round(time.perf_counter() - startTime, 6)
+        return {
+            "moves": [],
+            "events": [],
+            "explored": 1,
+            "seconds": elapsed,
+            "status": "solved",
+            "method": "two_way_bfs",
+        }
+
+    goalCube = build2x2GoalFromFixedCorner(workCube)
+    startKey = getStateKey(workCube)
+    goalKey = getStateKey(goalCube)
+
+    fwdRoot = TreeNode(workCube)
+    bwdRoot = TreeNode(goalCube)
+
+    fwdQueue = Queue()
+    bwdQueue = Queue()
+    fwdQueue.enqueue(fwdRoot)
+    bwdQueue.enqueue(bwdRoot)
+
+    fwdVisited = HashTable()
+    bwdVisited = HashTable()
+    fwdVisited.add(startKey, fwdRoot)
+    bwdVisited.add(goalKey, bwdRoot)
+
+    explored = 2
+
+    while not fwdQueue.isEmpty() and not bwdQueue.isEmpty():
+        # Always expand the smaller frontier next to keep both sides balanced
+        if fwdQueue.getSize() <= bwdQueue.getSize():
+            meetFwd, meetBwd, stopReason, explored = expandTwoWayLevel(
+                fwdQueue, fwdVisited, bwdVisited, explored, startTime, maxSeconds, maxStates
+            )
+        else:
+            meetBwd, meetFwd, stopReason, explored = expandTwoWayLevel(
+                bwdQueue, bwdVisited, fwdVisited, explored, startTime, maxSeconds, maxStates
+            )
+
+        if stopReason is not None:
+            elapsed = round(time.perf_counter() - startTime, 6)
+            return {
+                "moves": [],
+                "events": [],
+                "explored": explored,
+                "seconds": elapsed,
+                "status": stopReason,
+                "method": "two_way_bfs",
+            }
+
+        if meetFwd is not None and meetBwd is not None:
+            elapsed = round(time.perf_counter() - startTime, 6)
+            return {
+                "moves": [],
+                "events": [],
+                "explored": explored,
+                "seconds": elapsed,
+                "status": "solved",
+                "method": "two_way_bfs",
+            }
+
+    elapsed = round(time.perf_counter() - startTime, 6)
+    return {
+        "moves": [],
+        "events": [],
+        "explored": explored,
+        "seconds": elapsed,
+        "status": "not_found",
+        "method": "two_way_bfs",
+    }
 
 
 # Append a BFS step event without letting the event list grow too large
@@ -282,4 +419,16 @@ if __name__ == "__main__":
     assert expectedGoal["B"][1][1] == rotated2["B"][1][1]
     assert expectedGoal["L"][1][0] == rotated2["L"][1][0]
 
-    print("BFS solver, visited, events, limit, and 2x2 goal checks OK (events:", len(res2["events"]), ")")
+    # Two-way BFS meeting check on a 6-move 2x2 scramble
+    deep2 = createSolvedCube(2)
+    applyMoves(deep2, "R U F' R' U2 F")
+    twoWayRes = solveTwoWayBfs(deep2)
+    assert twoWayRes["status"] == "solved"
+    assert twoWayRes["method"] == "two_way_bfs"
+    assert twoWayRes["explored"] < 1000
+
+    print(
+        "BFS and Two-Way BFS meeting checks OK (two-way explored:",
+        twoWayRes["explored"],
+        ")",
+    )
