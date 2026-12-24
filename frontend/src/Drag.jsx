@@ -22,26 +22,26 @@ function getMoveFromDrag(dx, dy, innerLayer) {
   return dy > 0 ? `${prefix}R'` : `${prefix}R`;
 }
 
-// Drag pad that turns cube layers when the user drags with a mouse
+// Drag and swipe pad that turns cube layers with mouse or touch
 function Drag({ size = 3, disabled = false, onTurnMove }) {
   const startRef = useRef(null);
   const [innerLayer, setInnerLayer] = useState(false);
   const [lastMove, setLastMove] = useState("");
 
-  function handlePointerDown(event) {
+  function beginDrag(x, y) {
     if (disabled) {
       return;
     }
-    startRef.current = { x: event.clientX, y: event.clientY };
+    startRef.current = { x, y };
   }
 
-  function handlePointerUp(event) {
+  function finishDrag(x, y) {
     if (!startRef.current || disabled) {
       return;
     }
 
-    const dx = event.clientX - startRef.current.x;
-    const dy = event.clientY - startRef.current.y;
+    const dx = x - startRef.current.x;
+    const dy = y - startRef.current.y;
     startRef.current = null;
 
     const useInner = size >= 4 && innerLayer;
@@ -52,10 +52,35 @@ function Drag({ size = 3, disabled = false, onTurnMove }) {
     }
   }
 
+  function handlePointerDown(event) {
+    beginDrag(event.clientX, event.clientY);
+  }
+
+  function handlePointerUp(event) {
+    finishDrag(event.clientX, event.clientY);
+  }
+
+  // Touch events give smooth swipe support on mobile phones
+  function handleTouchStart(event) {
+    if (event.touches.length === 0) {
+      return;
+    }
+    const touch = event.touches[0];
+    beginDrag(touch.clientX, touch.clientY);
+  }
+
+  function handleTouchEnd(event) {
+    if (event.changedTouches.length === 0) {
+      return;
+    }
+    const touch = event.changedTouches[0];
+    finishDrag(touch.clientX, touch.clientY);
+  }
+
   return (
     <div className="drag-box">
       <div className="drag-head">
-        <span>Drag to Turn</span>
+        <span>Drag / Swipe to Turn</span>
         {size >= 4 && (
           <button
             type="button"
@@ -71,12 +96,14 @@ function Drag({ size = 3, disabled = false, onTurnMove }) {
         className="drag-pad"
         role="button"
         tabIndex={0}
-        aria-label="Drag left or right to turn U, up or down to turn R"
+        aria-label="Drag or swipe left or right to turn U, up or down to turn R"
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
       >
-        <span>Drag left/right (U) or up/down (R)</span>
-        {lastMove && <small>Last drag move: {lastMove}</small>}
+        <span>Drag or swipe left/right (U) or up/down (R)</span>
+        {lastMove && <small>Last move: {lastMove}</small>}
       </div>
     </div>
   );
