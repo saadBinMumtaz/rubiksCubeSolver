@@ -54,6 +54,103 @@ function formatSeconds(seconds) {
   return `${seconds.toFixed(3)} s`;
 }
 
+// Normalize comparison data from compareSolvers() into uniform summary rows
+function getComparisonRows(comparison) {
+  if (!comparison) return [];
+
+  if (Array.isArray(comparison)) {
+    return comparison;
+  }
+
+  if (Array.isArray(comparison.summary)) {
+    return comparison.summary;
+  }
+
+  if (comparison.results && typeof comparison.results === "object") {
+    return Object.values(comparison.results).map((res) => ({
+      method: res.method,
+      status: res.status,
+      moveCount: Array.isArray(res.moves) ? res.moves.length : 0,
+      explored: res.explored,
+      seconds: res.seconds,
+    }));
+  }
+
+  return [];
+}
+
+const tableWrapStyle = {
+  width: "100%",
+  overflowX: "auto",
+  backgroundColor: "var(--bg-stage)",
+  border: "1px solid var(--border-color)",
+  borderRadius: "8px",
+};
+
+const tableStyle = {
+  width: "100%",
+  borderCollapse: "collapse",
+  fontFamily: "var(--font-mono)",
+  fontSize: "0.8rem",
+};
+
+const thStyle = {
+  textAlign: "left",
+  padding: "8px 10px",
+  color: "var(--text-muted)",
+  borderBottom: "1px solid var(--border-color)",
+  fontWeight: 600,
+  whiteSpace: "nowrap",
+};
+
+const tdStyle = {
+  padding: "8px 10px",
+  color: "var(--text-main)",
+  borderBottom: "1px solid rgba(51, 65, 85, 0.55)",
+  whiteSpace: "nowrap",
+};
+
+export function CompareTable({ rows = [] }) {
+  if (!rows || rows.length === 0) {
+    return <p>Run Compare All to view BFS, DFS, and Reverse side by side.</p>;
+  }
+
+  return (
+    <div style={tableWrapStyle}>
+      <table style={tableStyle} aria-label="Solver comparison table">
+        <thead>
+          <tr>
+            <th style={thStyle}>Solver</th>
+            <th style={thStyle}>Status</th>
+            <th style={thStyle}>Moves</th>
+            <th style={thStyle}>Explored</th>
+            <th style={thStyle}>Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.method}>
+              <td style={{ ...tdStyle, fontWeight: 700 }}>
+                {(row.method || "-").toUpperCase()}
+              </td>
+              <td style={{ ...tdStyle, color: getStatusColor(row.status), fontWeight: 600 }}>
+                {formatStatus(row.status)}
+              </td>
+              <td style={tdStyle}>
+                {typeof row.moveCount === "number" ? row.moveCount : "-"}
+              </td>
+              <td style={tdStyle}>
+                {typeof row.explored === "number" ? row.explored.toLocaleString() : "-"}
+              </td>
+              <td style={tdStyle}>{formatSeconds(row.seconds)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function SolverStats({ result = null }) {
   if (!result) {
     return <p>Run any solver to see states explored, time taken, and solution length.</p>;
@@ -100,8 +197,19 @@ export function SolverStats({ result = null }) {
   );
 }
 
-function Compare({ result = null }) {
-  return <SolverStats result={result} />;
+function Compare({ result = null, comparison = null }) {
+  const rows = getComparisonRows(comparison);
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+      {result && <SolverStats result={result} />}
+      {rows.length > 0 ? (
+        <CompareTable rows={rows} />
+      ) : (
+        !result && <SolverStats result={null} />
+      )}
+    </div>
+  );
 }
 
 export default Compare;
