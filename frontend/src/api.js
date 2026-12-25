@@ -57,10 +57,18 @@ export function scrambleCube(size = 3, length) {
 }
 
 // Ask the backend to solve the cube with "bfs", "dfs", or "reverse"
-export function solveCube(cube, method = "bfs", historyMoves = []) {
+export function solveCube(cube, method = "bfs", historyMoves = [], maxSeconds = 4.0) {
   return sendRequest("/cube/solve", {
     method: "POST",
-    body: JSON.stringify({ cube, method, historyMoves }),
+    body: JSON.stringify({ cube, method, historyMoves, maxSeconds }),
+  });
+}
+
+// Ask the backend to compare BFS, DFS, and Reverse on the same cube
+export function compareCube(cube, historyMoves = [], maxSeconds = 4.0) {
+  return sendRequest("/cube/compare", {
+    method: "POST",
+    body: JSON.stringify({ cube, historyMoves, maxSeconds }),
   });
 }
 

@@ -13,6 +13,98 @@ const STICKER_COLORS = {
 
 const BODY_COLOR = 0x1f2937;
 const TURN_DURATION_MS = 260;
+const STICKER_DRAG_PX = 22;
+
+const AXIS_VECTORS = {
+  x: new THREE.Vector3(1, 0, 0),
+  y: new THREE.Vector3(0, 1, 0),
+  z: new THREE.Vector3(0, 0, 1),
+};
+
+// Project a 3D world direction at hitPoint onto 2D screen space (x right, y up)
+function projectAxisToScreen(hitPoint, axisVec, camera) {
+  const p0 = hitPoint.clone().project(camera);
+  const p1 = hitPoint.clone().add(axisVec).project(camera);
+  return { x: p1.x - p0.x, y: p1.y - p0.y };
+}
+
+// Convert a 3D sticker drag (hit cubie + face normal + screen dx/dy) into a move string
+function resolveStickerDragMove(cubie, faceNormal, hitPoint, dx, dy, camera, size) {
+  const grid = cubie.userData;
+  if (!grid) return null;
+
+  // Pick the two unit axes lying on the hit sticker plane
+  const tangents = [];
+  if (Math.abs(faceNormal.x) < 0.5) tangents.push(AXIS_VECTORS.x);
+  if (Math.abs(faceNormal.y) < 0.5) tangents.push(AXIS_VECTORS.y);
+  if (Math.abs(faceNormal.z) < 0.5) tangents.push(AXIS_VECTORS.z);
+
+  // Screen dy is positive downward, while NDC y is positive upward
+  const dragX = dx;
+  const dragY = -dy;
+  let bestAxis = null;
+  let bestScore = 0;
+
+  for (let i = 0; i < tangents.length; i++) {
+    const tAxis = tangents[i];
+    const proj = projectAxisToScreen(hitPoint, tAxis, camera);
+    const len = Math.hypot(proj.x, proj.y);
+    if (len < 1e-4) continue;
+
+    const score = (dragX * proj.x + dragY * proj.y) / len;
+    if (Math.abs(score) > Math.abs(bestScore)) {
+      bestScore = score;
+      bestAxis = tAxis;
+    }
+  }
+
+  if (!bestAxis || Math.abs(bestScore) < 1) {
+    return null;
+  }
+
+  const dragDir = bestAxis.clone().multiplyScalar(bestScore > 0 ? 1 : -1);
+  // Right-hand rule: rotation axis = faceNormal x dragDir
+  const rotVec = new THREE.Vector3().crossVectors(faceNormal, dragDir);
+
+  let rotAxis = "x";
+  let rotSign = 0;
+  if (Math.abs(rotVec.x) > 0.5) {
+    rotAxis = "x";
+    rotSign = rotVec.x > 0 ? 1 : -1;
+  } else if (Math.abs(rotVec.y) > 0.5) {
+    rotAxis = "y";
+    rotSign = rotVec.y > 0 ? 1 : -1;
+  } else if (Math.abs(rotVec.z) > 0.5) {
+    rotAxis = "z";
+    rotSign = rotVec.z > 0 ? 1 : -1;
+  } else {
+    return null;
+  }
+
+  const sliceIndex =
+    rotAxis === "x" ? grid.ix : rotAxis === "y" ? grid.iy : grid.iz;
+  const last = size - 1;
+  const highFace = rotAxis === "x" ? "R" : rotAxis === "y" ? "U" : "F";
+  const lowFace = rotAxis === "x" ? "L" : rotAxis === "y" ? "D" : "B";
+
+  // Pick whichever side (highFace or lowFace) this slice is closer to
+  const distFromHigh = last - sliceIndex;
+  const distFromLow = sliceIndex;
+  const useHigh = distFromHigh <= distFromLow;
+  const face = useHigh ? highFace : lowFace;
+  const layer = (useHigh ? distFromHigh : distFromLow) + 1;
+
+  if (layer < 1 || layer > size - 1) {
+    return null;
+  }
+
+  const cwDir = FACE_TURN_INFO[face].dir;
+  const isClockwise = rotSign === cwDir;
+  const prefix = layer === 1 ? "" : String(layer);
+  const suffix = isClockwise ? "" : "'";
+
+  return prefix + face + suffix;
+}
 
 // Smooth cubic ease-in-out curve so face turns accelerate and settle naturally
 function easeInOutCubic(t) {
@@ -230,12 +322,14 @@ const resetBtnStyle = {
   cursor: "pointer",
 };
 
-// 3D canvas that draws the cube, rotates with mouse, and animates turns
+// 3D canvas that draws the cube, rotates with mouse, and supports direct sticker dragging
 function Cube3d({
   cubeState,
   size = 3,
   activeMove = null,
   onMoveDone = null,
+  onTurnMove = null,
+  disabled = false,
   turnDurationMs = TURN_DURATION_MS,
 }) {
   const mountRef = useRef(null);
@@ -245,8 +339,14 @@ function Cube3d({
   const cubeGroupRef = useRef(null);
   const turnAnimRef = useRef(null);
   const onMoveDoneRef = useRef(onMoveDone);
+  const onTurnMoveRef = useRef(onTurnMove);
+  const disabledRef = useRef(disabled);
+  const sizeRef = useRef(size);
 
   onMoveDoneRef.current = onMoveDone;
+  onTurnMoveRef.current = onTurnMove;
+  disabledRef.current = disabled;
+  sizeRef.current = cubeState ? cubeState.U.length : size;
 
   // Finish any running turn animation and move cubies back to cubeGroup
   function finishTurnAnimation() {
@@ -291,7 +391,7 @@ function Cube3d({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(renderer.domElement);
 
-    // Allow the user to drag with the mouse to rotate the view around the cube
+    // Allow the user to drag the background to orbit around the cube
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
@@ -299,6 +399,79 @@ function Cube3d({
     controls.target.set(0, 0, 0);
     controls.update();
     controlsRef.current = controls;
+
+    // Direct sticker touch/mouse dragging via Three.js Raycaster
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let stickerDrag = null;
+
+    function handlePointerDown(event) {
+      if (disabledRef.current || !onTurnMoveRef.current || !cubeGroupRef.current || turnAnimRef.current) {
+        return;
+      }
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(cubeGroupRef.current.children, false);
+
+      if (hits.length > 0 && hits[0].face) {
+        // User touched a sticker: pause camera orbit and track layer drag
+        controls.enabled = false;
+        const hit = hits[0];
+        const worldNormal = hit.face.normal
+          .clone()
+          .transformDirection(hit.object.matrixWorld)
+          .round();
+
+        stickerDrag = {
+          cubie: hit.object,
+          normal: worldNormal,
+          hitPoint: hit.point.clone(),
+          startX: event.clientX,
+          startY: event.clientY,
+        };
+      }
+    }
+
+    function handlePointerMove(event) {
+      if (!stickerDrag) return;
+      const dx = event.clientX - stickerDrag.startX;
+      const dy = event.clientY - stickerDrag.startY;
+      if (Math.hypot(dx, dy) < STICKER_DRAG_PX) {
+        return;
+      }
+
+      const move = resolveStickerDragMove(
+        stickerDrag.cubie,
+        stickerDrag.normal,
+        stickerDrag.hitPoint,
+        dx,
+        dy,
+        camera,
+        sizeRef.current
+      );
+
+      stickerDrag = null;
+      controls.enabled = true;
+      if (move && onTurnMoveRef.current) {
+        onTurnMoveRef.current(move);
+      }
+    }
+
+    function handlePointerEnd() {
+      if (stickerDrag) {
+        stickerDrag = null;
+        controls.enabled = true;
+      }
+    }
+
+    renderer.domElement.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerEnd);
+    window.addEventListener("pointercancel", handlePointerEnd);
 
     // Three-point + hemisphere lighting so every face stays bright from any angle
     const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 0.65);
@@ -357,6 +530,10 @@ function Cube3d({
     return () => {
       cancelAnimationFrame(frameId);
       window.removeEventListener("resize", handleResize);
+      renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerEnd);
+      window.removeEventListener("pointercancel", handlePointerEnd);
       if (resizeObserver) {
         resizeObserver.disconnect();
       }

@@ -53,28 +53,17 @@ function Drag({ size = 3, disabled = false, onTurnMove }) {
   }
 
   function handlePointerDown(event) {
+    if (disabled) {
+      return;
+    }
     beginDrag(event.clientX, event.clientY);
   }
 
   function handlePointerUp(event) {
+    if (disabled) {
+      return;
+    }
     finishDrag(event.clientX, event.clientY);
-  }
-
-  // Touch events give smooth swipe support on mobile phones
-  function handleTouchStart(event) {
-    if (event.touches.length === 0) {
-      return;
-    }
-    const touch = event.touches[0];
-    beginDrag(touch.clientX, touch.clientY);
-  }
-
-  function handleTouchEnd(event) {
-    if (event.changedTouches.length === 0) {
-      return;
-    }
-    const touch = event.changedTouches[0];
-    finishDrag(touch.clientX, touch.clientY);
   }
 
   return (
@@ -85,6 +74,7 @@ function Drag({ size = 3, disabled = false, onTurnMove }) {
           <button
             type="button"
             className={innerLayer ? "speed-btn active" : "speed-btn"}
+            disabled={disabled}
             onClick={() => setInnerLayer(!innerLayer)}
           >
             {innerLayer ? "Layer 2" : "Outer"}
@@ -95,12 +85,16 @@ function Drag({ size = 3, disabled = false, onTurnMove }) {
       <div
         className="drag-pad"
         role="button"
-        tabIndex={0}
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled}
         aria-label="Drag or swipe left or right to turn U, up or down to turn R"
+        style={{
+          touchAction: "none",
+          opacity: disabled ? 0.5 : 1,
+          cursor: disabled ? "not-allowed" : "grab",
+        }}
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
       >
         <span>Drag or swipe left/right (U) or up/down (R)</span>
         {lastMove && <small>Last move: {lastMove}</small>}

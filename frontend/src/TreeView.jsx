@@ -1,12 +1,9 @@
-// Shorten a long cube state key so it fits cleanly in a card
-function shortKey(key) {
-  if (!key) {
-    return "-";
-  }
-  return key.length > 12 ? `${key.slice(0, 12)}...` : key;
-}
+const MAX_PER_LEVEL = 7;
+const SVG_WIDTH = 520;
+const LEVEL_HEIGHT = 64;
+const TOP_PAD = 28;
 
-// Rebuild tree nodes and parent-child links from recorded BFS events
+// Rebuild tree nodes and parent-child links from recorded BFS / Two-Way BFS events
 function buildTreeSnapshot(events, limit) {
   const nodesByKey = {};
   const orderedNodes = [];
@@ -52,9 +49,54 @@ function getSolutionPath(nodesByKey, goalKey) {
   return { pathKeys, pathMoves };
 }
 
-// Visualizes the BFS search tree (root -> child states by depth)
+// Pick up to MAX_PER_LEVEL nodes per depth (always keeping solution-path nodes)
+function buildSvgLayout(orderedNodes, pathKeys) {
+  const byDepth = {};
+  let maxDepth = 0;
+
+  for (let i = 0; i < orderedNodes.length; i++) {
+    const node = orderedNodes[i];
+    if (!byDepth[node.depth]) byDepth[node.depth] = [];
+    byDepth[node.depth].push(node);
+    if (node.depth > maxDepth) maxDepth = node.depth;
+  }
+
+  const keptKeys = new Set();
+  const positions = {};
+  const visibleNodes = [];
+
+  for (let d = 0; d <= maxDepth; d++) {
+    const rawLevel = byDepth[d] || [];
+    // Keep only nodes whose parent is kept (or root at d === 0)
+    const connected = rawLevel.filter(
+      (n) => d === 0 || (n.parentKey && keptKeys.has(n.parentKey))
+    );
+
+    // Prioritize solution-path nodes so the winning branch is always drawn
+    const onPath = connected.filter((n) => pathKeys.has(n.stateKey));
+    const others = connected.filter((n) => !pathKeys.has(n.stateKey));
+    const chosen = [...onPath, ...others].slice(0, MAX_PER_LEVEL);
+
+    const count = chosen.length;
+    const y = TOP_PAD + d * LEVEL_HEIGHT;
+
+    for (let idx = 0; idx < count; idx++) {
+      const node = chosen[idx];
+      const x = count === 1 ? SVG_WIDTH / 2 : ((idx + 1) * SVG_WIDTH) / (count + 1);
+      keptKeys.add(node.stateKey);
+      positions[node.stateKey] = { x, y };
+      visibleNodes.push(node);
+    }
+  }
+
+  const svgHeight = TOP_PAD * 2 + maxDepth * LEVEL_HEIGHT + 16;
+  return { visibleNodes, positions, svgHeight };
+}
+
+// Visualizes the BFS search tree as an SVG diagram with parent -> child edges
 function TreeView({ events = [], eventCount, method }) {
-  if (method && method !== "bfs") {
+  const isBfsMethod = !method || method === "bfs" || method === "two_way_bfs";
+  if (!isBfsMethod) {
     return <p>Run BFS to inspect the search tree.</p>;
   }
 
@@ -64,13 +106,13 @@ function TreeView({ events = [], eventCount, method }) {
 
   const { orderedNodes, nodesByKey, goalKey } = buildTreeSnapshot(events, eventCount);
   const { pathKeys, pathMoves } = getSolutionPath(nodesByKey, goalKey);
-  const visibleNodes = orderedNodes.slice(0, 30);
+  const { visibleNodes, positions, svgHeight } = buildSvgLayout(orderedNodes, pathKeys);
 
   return (
     <div className="dsa-view">
       <div className="player-summary">
         <span>Nodes: {orderedNodes.length}</span>
-        <span>{goalKey ? `Path length: ${pathMoves.length - 1}` : "Root -> Leaves"}</span>
+        <span>{goalKey ? `Path length: ${Math.max(0, pathMoves.length - 1)}` : "Root -> Leaves"}</span>
       </div>
 
       {goalKey && (
@@ -80,26 +122,97 @@ function TreeView({ events = [], eventCount, method }) {
         </div>
       )}
 
-      <div className="dsa-list" aria-label="BFS search tree">
-        {visibleNodes.map((node) => {
-          const onPath = pathKeys.has(node.stateKey);
-          return (
-            <div
-              key={node.stateKey}
-              className={onPath ? "dsa-item path" : "dsa-item"}
-              style={{ marginLeft: `${Math.min(node.depth, 5) * 14}px` }}
-            >
-              <span>
-                {onPath ? "* " : ""}d={node.depth} · {node.move}
-              </span>
-              <span className="dsa-key">{shortKey(node.stateKey)}</span>
-            </div>
-          );
-        })}
-        {orderedNodes.length > visibleNodes.length && (
-          <p className="dsa-more">+{orderedNodes.length - visibleNodes.length} more nodes...</p>
-        )}
+      <div
+        style={{
+          width: "100%",
+          overflowX: "auto",
+          backgroundColor: "var(--bg-stage)",
+          border: "1px solid var(--border-color)",
+          borderRadius: "8px",
+          padding: "6px",
+        }}
+      >
+        <svg
+          viewBox={`0 0 ${SVG_WIDTH} ${svgHeight}`}
+          width="100%"
+          style={{ minWidth: "320px", maxHeight: "280px", display: "block" }}
+          role="img"
+          aria-label="BFS Search Tree diagram"
+        >
+          {/* Parent -> child edges */}
+          {visibleNodes.map((node) => {
+            if (!node.parentKey || !positions[node.parentKey]) return null;
+            const from = positions[node.parentKey];
+            const to = positions[node.stateKey];
+            const onPath = pathKeys.has(node.stateKey) && pathKeys.has(node.parentKey);
+            return (
+              <line
+                key={`edge-${node.stateKey}`}
+                x1={from.x}
+                y1={from.y}
+                x2={to.x}
+                y2={to.y}
+                stroke={onPath ? "#22c55e" : "#475569"}
+                strokeWidth={onPath ? 2.6 : 1.4}
+                strokeOpacity={onPath ? 1 : 0.7}
+              />
+            );
+          })}
+
+          {/* Tree nodes */}
+          {visibleNodes.map((node) => {
+            const pos = positions[node.stateKey];
+            const isRoot = node.depth === 0;
+            const isGoal = node.stateKey === goalKey;
+            const onPath = pathKeys.has(node.stateKey);
+
+            let fill = "#1e293b";
+            let stroke = "#64748b";
+            if (isRoot) {
+              fill = "#1d4ed8";
+              stroke = "#60a5fa";
+            } else if (isGoal) {
+              fill = "#15803d";
+              stroke = "#4ade80";
+            } else if (onPath) {
+              fill = "#14532d";
+              stroke = "#22c55e";
+            }
+
+            const label = isRoot ? "START" : isGoal ? `${node.move}*` : node.move;
+
+            return (
+              <g key={`node-${node.stateKey}`} transform={`translate(${pos.x}, ${pos.y})`}>
+                <rect
+                  x={-26}
+                  y={-13}
+                  width={52}
+                  height={26}
+                  rx={13}
+                  fill={fill}
+                  stroke={stroke}
+                  strokeWidth={onPath || isRoot ? 2 : 1.2}
+                />
+                <text
+                  x={0}
+                  y={4}
+                  textAnchor="middle"
+                  fill="#f8fafc"
+                  fontSize="11"
+                  fontFamily="var(--font-mono)"
+                  fontWeight={onPath || isRoot ? "700" : "500"}
+                >
+                  {label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
       </div>
+
+      <p style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+        Blue: Start · Green: Winning path (* = Goal) · Showing up to {MAX_PER_LEVEL} nodes per depth
+      </p>
     </div>
   );
 }

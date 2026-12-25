@@ -30,7 +30,7 @@ function buildQueueSnapshot(events, limit) {
 
 // Visualizes the FIFO queue used by BFS
 function QueueView({ events = [], eventCount, method }) {
-  if (method && method !== "bfs") {
+  if (method && method !== "bfs" && method !== "two_way_bfs") {
     return <p>Run BFS to inspect the FIFO queue.</p>;
   }
 

@@ -35,7 +35,7 @@ function buildVisitedSnapshot(events, limit) {
 
 // Visualizes the hash table visited set used by BFS
 function VisitedView({ events = [], eventCount, method }) {
-  if (method && method !== "bfs") {
+  if (method && method !== "bfs" && method !== "two_way_bfs") {
     return <p>Run BFS to inspect the visited hash table.</p>;
   }
 

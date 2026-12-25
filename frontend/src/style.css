@@ -126,6 +126,78 @@ p {
   border-color: var(--accent-blue);
 }
 
+.size-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Move counter pill bar in 3D header */
+.move-counter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 5px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  background-color: var(--bg-stage);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+.move-counter-bar strong {
+  color: var(--text-main);
+}
+
+/* Scramble length presets row */
+.scramble-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Prominent Data Structures Showcase Hub */
+.dsa-hub {
+  gap: 16px;
+}
+
+.dsa-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dsa-tab-btn {
+  padding: 7px 12px;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background-color: var(--bg-stage);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.dsa-tab-btn:hover {
+  color: var(--text-main);
+  border-color: var(--accent-blue);
+}
+
+.dsa-tab-btn.active {
+  color: var(--text-main);
+  background-color: var(--accent-blue);
+  border-color: var(--accent-blue);
+}
+
+.dsa-tab-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 /* Main workspace: wide 3D stage on the left, narrow side panel on the right */
 .app-main {
   display: grid;

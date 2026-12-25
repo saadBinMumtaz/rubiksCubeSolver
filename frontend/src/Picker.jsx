@@ -8,7 +8,7 @@ const SOLVER_METHODS = [
 ];
 
 // Buttons to pick the cube size (2x2 to 5x5)
-function Picker({ size, onChange }) {
+function Picker({ size, onChange, disabled = false }) {
   return (
     <div className="size-picker" role="group" aria-label="Cube size">
       {CUBE_SIZES.map((value) => {
@@ -19,7 +19,8 @@ function Picker({ size, onChange }) {
             type="button"
             className={isActive ? "size-btn active" : "size-btn"}
             aria-pressed={isActive}
-            onClick={() => onChange(value)}
+            disabled={disabled}
+            onClick={() => !disabled && onChange(value)}
           >
             {value}x{value}
           </button>
@@ -30,7 +31,7 @@ function Picker({ size, onChange }) {
 }
 
 // Buttons to pick which solver algorithm to run
-export function SolverPicker({ method, onChange }) {
+export function SolverPicker({ method, onChange, disabled = false }) {
   return (
     <div className="solver-picker" role="group" aria-label="Solver method">
       {SOLVER_METHODS.map((item) => {
@@ -41,7 +42,8 @@ export function SolverPicker({ method, onChange }) {
             type="button"
             className={isActive ? "size-btn active" : "size-btn"}
             aria-pressed={isActive}
-            onClick={() => onChange(item.id)}
+            disabled={disabled}
+            onClick={() => !disabled && onChange(item.id)}
           >
             {item.label}
           </button>
