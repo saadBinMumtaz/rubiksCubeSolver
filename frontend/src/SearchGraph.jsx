@@ -9,6 +9,12 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import {
+  applyMoveInPlace,
+  applyMovesToCube,
+  cloneCube,
+  extractFrontFaceFromCube,
+} from "./cubeSim.js";
 
 // Standard Rubik's cube sticker colors (only color exception in UI)
 const STICKER_HEX = {
@@ -21,11 +27,29 @@ const STICKER_HEX = {
 };
 
 const MAX_SIBLINGS_COLLAPSED = 2;
-const MAX_RECENT_BACKTRACKS = 5;
-const NODE_W = 116;
-const NODE_H = 62;
-const H_GAP = 132;
-const V_GAP = 88;
+
+function getLayoutMetrics(isCompact) {
+  if (isCompact) {
+    return {
+      nodeW: 94,
+      nodeH: 48,
+      hGap: 106,
+      vGap: 66,
+      cellPx: 5,
+      maxBtPerParent: 2,
+      zoom: 0.9,
+    };
+  }
+  return {
+    nodeW: 118,
+    nodeH: 60,
+    hGap: 134,
+    vGap: 80,
+    cellPx: 7,
+    maxBtPerParent: 3,
+    zoom: 0.96,
+  };
+}
 
 // Extract the Front face (index 2 in U, R, F, D, L, B) from a flat 6*N*N stateKey
 function extractFrontFace(stateKey, size) {
@@ -41,17 +65,37 @@ function extractFrontFace(stateKey, size) {
   return cells;
 }
 
-// Mini 2D cube face rendered inside each React Flow node
-function MiniCubeFace({ cells, size }) {
+// Mini 2D cube face rendered inside each React Flow node.
+// Never defaults to green: renders an empty placeholder when state is missing.
+function MiniCubeFace({ cells, size, cellPx }) {
   const count = size * size;
-  const letters = cells && cells.length === count ? cells : Array(count).fill("G");
-  const cellPx = size <= 3 ? 7 : 5;
+  const px = size <= 3 ? cellPx : Math.max(4, cellPx - 2);
+  const hasRealState = Array.isArray(cells) && cells.length === count;
+
+  if (!hasRealState) {
+    const boxSize = size * px + (size - 1) + 4;
+    return (
+      <div
+        data-face-placeholder="true"
+        style={{
+          width: `${boxSize}px`,
+          height: `${boxSize}px`,
+          backgroundColor: "#edf2f4",
+          border: "1px dashed #8d99ae",
+          borderRadius: "3px",
+          flexShrink: 0,
+        }}
+        aria-hidden="true"
+      />
+    );
+  }
 
   return (
     <div
+      data-face-key={cells.join("")}
       style={{
         display: "grid",
-        gridTemplateColumns: `repeat(${size}, ${cellPx}px)`,
+        gridTemplateColumns: `repeat(${size}, ${px}px)`,
         gap: "1px",
         padding: "2px",
         backgroundColor: "#2b2d42",
@@ -60,12 +104,12 @@ function MiniCubeFace({ cells, size }) {
       }}
       aria-hidden="true"
     >
-      {letters.map((letter, idx) => (
+      {cells.map((letter, idx) => (
         <span
           key={idx}
           style={{
-            width: `${cellPx}px`,
-            height: `${cellPx}px`,
+            width: `${px}px`,
+            height: `${px}px`,
             backgroundColor: STICKER_HEX[letter] || "#edf2f4",
             display: "block",
           }}
@@ -77,6 +121,11 @@ function MiniCubeFace({ cells, size }) {
 
 // Custom React Flow node card: Move + Depth + Mini Cube Face
 function CubeFlowNode({ data }) {
+  const isCompact = Boolean(data.isCompact);
+  const nodeW = isCompact ? 94 : 118;
+  const nodeH = isCompact ? 48 : 60;
+  const cellPx = isCompact ? 5 : 7;
+
   let bg = "#ffffff";
   let border = "#8d99ae";
   let text = "#2b2d42";
@@ -90,7 +139,7 @@ function CubeFlowNode({ data }) {
     bg = "#8d99ae";
     border = "#8d99ae";
     text = "#ffffff";
-    opacity = 0.45;
+    opacity = 0.5;
   } else if (data.onActivePath || data.onSolutionPath) {
     bg = "#ffffff";
     border = "#ef233c";
@@ -111,10 +160,11 @@ function CubeFlowNode({ data }) {
       data-active-path={data.onActivePath ? "true" : undefined}
       data-backtracked={data.isBacktracked ? "true" : undefined}
       data-node-move={data.move}
+      data-node-path={Array.isArray(data.path) ? data.path.join(" ") : undefined}
       style={{
-        width: `${NODE_W}px`,
-        minHeight: `${NODE_H}px`,
-        padding: "6px 8px",
+        width: `${nodeW}px`,
+        minHeight: `${nodeH}px`,
+        padding: isCompact ? "4px 6px" : "6px 8px",
         backgroundColor: bg,
         border: `2px solid ${border}`,
         borderRadius: "6px",
@@ -123,22 +173,34 @@ function CubeFlowNode({ data }) {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: "6px",
+        gap: isCompact ? "4px" : "6px",
         fontFamily: "var(--font-mono)",
         cursor: "pointer",
       }}
     >
-      <Handle type="target" position={Position.Top} style={{ background: border, width: 6, height: 6 }} />
-      <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
-        <span style={{ fontSize: "0.78rem", fontWeight: 700, whiteSpace: "nowrap" }}>
+      <Handle type="target" position={Position.Top} style={{ background: border, width: 5, height: 5 }} />
+      <Handle
+        id="left-in"
+        type="target"
+        position={Position.Left}
+        style={{ background: border, width: 5, height: 5, opacity: 0.7 }}
+      />
+      <div style={{ display: "flex", flexDirection: "column", gap: "1px", minWidth: 0 }}>
+        <span style={{ fontSize: isCompact ? "0.7rem" : "0.78rem", fontWeight: 700, whiteSpace: "nowrap" }}>
           {data.move}
         </span>
-        <span style={{ fontSize: "0.66rem", opacity: 0.9 }}>
+        <span style={{ fontSize: isCompact ? "0.6rem" : "0.66rem", opacity: 0.9, whiteSpace: "nowrap" }}>
           {data.depthLabel}
         </span>
       </div>
-      <MiniCubeFace cells={data.frontCells} size={data.size} />
-      <Handle type="source" position={Position.Bottom} style={{ background: border, width: 6, height: 6 }} />
+      <MiniCubeFace cells={data.frontCells} size={data.size} cellPx={cellPx} />
+      <Handle type="source" position={Position.Bottom} style={{ background: border, width: 5, height: 5 }} />
+      <Handle
+        id="right-out"
+        type="source"
+        position={Position.Right}
+        style={{ background: border, width: 5, height: 5, opacity: 0.7 }}
+      />
     </div>
   );
 }
@@ -148,18 +210,25 @@ function CollapsedBranchNode({ data }) {
   return (
     <div
       style={{
-        padding: "6px 10px",
+        padding: data.isCompact ? "4px 7px" : "6px 10px",
         backgroundColor: "#edf2f4",
         border: "1px dashed #2b2d42",
         borderRadius: "6px",
         color: "#2b2d42",
         fontFamily: "var(--font-mono)",
-        fontSize: "0.72rem",
+        fontSize: data.isCompact ? "0.65rem" : "0.72rem",
         fontWeight: 700,
         cursor: "pointer",
+        whiteSpace: "nowrap",
       }}
     >
       <Handle type="target" position={Position.Top} style={{ background: "#8d99ae", width: 5, height: 5 }} />
+      <Handle
+        id="left-in"
+        type="target"
+        position={Position.Left}
+        style={{ background: "#8d99ae", width: 5, height: 5 }}
+      />
       {data.label}
     </div>
   );
@@ -170,13 +239,13 @@ function PhaseHeaderNode({ data }) {
   return (
     <div
       style={{
-        padding: "6px 12px",
+        padding: data.isCompact ? "4px 8px" : "6px 12px",
         backgroundColor: data.isActivePhase ? "#ef233c" : "#2b2d42",
         border: "1px solid #2b2d42",
         borderRadius: "6px",
         color: "#ffffff",
         fontFamily: "var(--font-mono)",
-        fontSize: "0.76rem",
+        fontSize: data.isCompact ? "0.68rem" : "0.76rem",
         fontWeight: 700,
         whiteSpace: "nowrap",
       }}
@@ -193,7 +262,8 @@ const NODE_TYPES = {
 };
 
 // Build tree layout for BFS / Two-Way BFS events up to stepCount
-function buildBfsFlow(events, stepCount, size, expandedParents, replayMode, solutionStep) {
+function buildBfsFlow(events, stepCount, size, expandedParents, replayMode, solutionStep, isCompact) {
+  const m = getLayoutMetrics(isCompact);
   const end = Math.max(0, Math.min(stepCount, events.length));
   const nodesByKey = {};
   const childrenByParent = {};
@@ -243,7 +313,6 @@ function buildBfsFlow(events, stepCount, size, expandedParents, replayMode, solu
     activeKey = solutionOrdered[idx];
   }
 
-  // Fallback activeKey to first root if still null
   const roots = childrenByParent["__ROOT__"] || [];
   if (!activeKey && roots.length > 0) {
     activeKey = roots[0];
@@ -283,7 +352,6 @@ function buildBfsFlow(events, stepCount, size, expandedParents, replayMode, solu
     if (kids.length === 0) continue;
 
     const isExpanded = Boolean(expandedParents[parentId]);
-    // Prioritize active-path and solution-path children so they are NEVER collapsed
     const priority = kids.filter((k) => activePathKeys.has(k) || solutionKeys.has(k));
     const others = kids.filter((k) => !activePathKeys.has(k) && !solutionKeys.has(k));
     const ordered = [...priority, ...others];
@@ -309,23 +377,22 @@ function buildBfsFlow(events, stepCount, size, expandedParents, replayMode, solu
     }
   }
 
-  // Position nodes cleanly by depth level
   const depthNums = Object.keys(levels).map(Number).sort((a, b) => a - b);
   for (let di = 0; di < depthNums.length; di++) {
     const d = depthNums[di];
     const row = levels[d];
-    const totalW = (row.length - 1) * H_GAP;
+    const totalW = (row.length - 1) * m.hGap;
     for (let i = 0; i < row.length; i++) {
       const entry = row[i];
-      const x = i * H_GAP - totalW / 2;
-      const y = d * V_GAP;
+      const x = i * m.hGap - totalW / 2;
+      const y = d * m.vGap;
 
       if (entry.type === "collapsed") {
         flowNodes.push({
           id: entry.id,
           type: "collapsedNode",
-          position: { x, y: y + 14 },
-          data: { label: entry.label, parentId: entry.parentId },
+          position: { x, y: y + (isCompact ? 8 : 14) },
+          data: { label: entry.label, parentId: entry.parentId, isCompact },
         });
         flowEdges.push({
           id: `e-${entry.parentId}-${entry.id}`,
@@ -339,7 +406,7 @@ function buildBfsFlow(events, stepCount, size, expandedParents, replayMode, solu
         const onSol = solutionKeys.has(n.id);
         const isCurrent = n.id === activeKey;
         if (isCurrent) {
-          activeNodeCenter = { x: x + NODE_W / 2, y: y + NODE_H / 2 };
+          activeNodeCenter = { x: x + m.nodeW / 2, y: y + m.nodeH / 2 };
         }
         flowNodes.push({
           id: n.id,
@@ -355,6 +422,7 @@ function buildBfsFlow(events, stepCount, size, expandedParents, replayMode, solu
             isCurrent,
             onActivePath: onActive,
             onSolutionPath: onSol,
+            isCompact,
             stepIdx: n.stepIdx,
           },
         });
@@ -368,7 +436,7 @@ function buildBfsFlow(events, stepCount, size, expandedParents, replayMode, solu
             target: n.id,
             style: {
               stroke: edgeRed ? "#ef233c" : n.side === "backward" ? "#8d99ae" : "#2b2d42",
-              strokeWidth: edgeRed ? 2.8 : 1.5,
+              strokeWidth: edgeRed ? 2.6 : 1.5,
             },
           });
         }
@@ -379,38 +447,136 @@ function buildBfsFlow(events, stepCount, size, expandedParents, replayMode, solu
   return { nodes: flowNodes, edges: flowEdges, activeNodeCenter };
 }
 
-// Helper to collect the most recent backtracked moves up to `end`
-function collectRecentBacktracks(events, end, phaseFilter = null) {
-  const recent = [];
-  for (let i = end - 1; i >= 0 && recent.length < MAX_RECENT_BACKTRACKS; i--) {
+// Group backtracked events directly by their parent node depth (keeping the real stack path)
+function groupBacktracksByParent(events, end, phaseFilter = null) {
+  const byParent = {};
+  for (let i = 0; i < end; i++) {
     const ev = events[i];
     if (ev.type !== "backtrack") continue;
     if (phaseFilter !== null && (ev.phase || 1) !== phaseFilter) continue;
-    const parentDepth = Array.isArray(ev.stack) ? ev.stack.length : 0;
-    recent.push({
+    const parentStack = Array.isArray(ev.stack) ? ev.stack : [];
+    const parentDepth = parentStack.length;
+    if (!byParent[parentDepth]) byParent[parentDepth] = [];
+    byParent[parentDepth].push({
       id: `bt-${i}`,
       move: ev.move || "?",
       depth: parentDepth + 1,
       parentDepth,
+      path: [...parentStack, ev.move],
       stepIdx: i,
     });
   }
-  return recent.reverse();
+  return byParent;
 }
 
-// Build tree layout for DFS, Full Solve (Phase 1 + Phase 2), and Reverse Stack
-function buildPathTreeFlow(events, stepCount, size, method, solutionMoves, replayMode, solutionStep, activeCubeFront) {
+// Attach backtracked nodes directly beside their parent (horizontal row at parent.y), zero clipping
+function attachBacktracksBesideParents(
+  flowNodes,
+  flowEdges,
+  nodeByDepth,
+  byParent,
+  startCube,
+  size,
+  metrics,
+  isCompact,
+  prefix
+) {
+  const depths = Object.keys(byParent)
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  for (let di = 0; di < depths.length; di++) {
+    const pDepth = depths[di];
+    const parentRef = nodeByDepth[pDepth];
+    if (!parentRef) continue;
+
+    const list = byParent[pDepth];
+    // Show the most recent backtracks directly beside this parent
+    const shown = list.slice(-metrics.maxBtPerParent);
+    const hidden = list.length - shown.length;
+
+    let prevSource = parentRef.id;
+    shown.forEach((bt, slotIdx) => {
+      const bx = parentRef.x + (slotIdx + 1) * metrics.hGap;
+      const by = parentRef.y;
+      const btNodeId = `${prefix}-${bt.id}`;
+      const btCube = applyMovesToCube(startCube, bt.path);
+      const btFront = extractFrontFaceFromCube(btCube);
+
+      flowNodes.push({
+        id: btNodeId,
+        type: "cubeNode",
+        position: { x: bx, y: by },
+        data: {
+          move: bt.move,
+          depthLabel: `pruned d=${bt.depth}`,
+          frontCells: btFront,
+          path: bt.path,
+          size,
+          isBacktracked: true,
+          isCompact,
+          stepIdx: bt.stepIdx,
+        },
+      });
+      flowEdges.push({
+        id: `e-${prevSource}-${btNodeId}`,
+        source: prevSource,
+        sourceHandle: "right-out",
+        target: btNodeId,
+        targetHandle: "left-in",
+        style: { stroke: "#8d99ae", strokeWidth: 1.3, strokeDasharray: "4 3" },
+      });
+      prevSource = btNodeId;
+    });
+
+    if (hidden > 0) {
+      const moreId = `${prefix}-more-${pDepth}`;
+      const mx = parentRef.x + (shown.length + 1) * metrics.hGap;
+      flowNodes.push({
+        id: moreId,
+        type: "collapsedNode",
+        position: { x: mx, y: parentRef.y + (isCompact ? 10 : 14) },
+        data: { label: `+${hidden} pruned`, isCompact },
+      });
+      flowEdges.push({
+        id: `e-${prevSource}-${moreId}`,
+        source: prevSource,
+        sourceHandle: "right-out",
+        target: moreId,
+        targetHandle: "left-in",
+        style: { stroke: "#8d99ae", strokeWidth: 1.2, strokeDasharray: "4 3" },
+      });
+    }
+  }
+}
+
+// Build top-down tree layout for Full Solve (Phase 1 + Phase 2), DFS, and Reverse.
+// Every node computes its exact real cube state from startCube + its move path.
+function buildPathTreeFlow(
+  events,
+  stepCount,
+  size,
+  method,
+  solutionMoves,
+  replayMode,
+  solutionStep,
+  startCube,
+  isCompact
+) {
+  const m = getLayoutMetrics(isCompact);
   const end = Math.max(0, Math.min(stepCount, events.length));
   const flowNodes = [];
   const flowEdges = [];
   let activeNodeCenter = null;
+
+  // Incremental cube state along the main path so every node gets its exact real front face
+  const runningCube = cloneCube(startCube);
 
   if (method === "full_solve") {
     const activeEvent = end > 0 ? events[end - 1] : null;
     const activePhase = replayMode === "solution" ? 2 : activeEvent?.phase || 1;
     const isSolvedNow = replayMode === "solution" || activeEvent?.type === "solved";
 
-    // Determine exact Phase 1 move count from the first Phase 2 event in the full event list
     let p1Count = 0;
     for (let i = 0; i < events.length; i++) {
       if (events[i].phase === 2 && Array.isArray(events[i].stack)) {
@@ -420,8 +586,7 @@ function buildPathTreeFlow(events, stepCount, size, method, solutionMoves, repla
     }
 
     const activeStack = activeEvent && Array.isArray(activeEvent.stack) ? activeEvent.stack : [];
-    const displayMoves =
-      isSolvedNow && solutionMoves.length > 0 ? solutionMoves : activeStack;
+    const displayMoves = isSolvedNow && solutionMoves.length > 0 ? solutionMoves : activeStack;
 
     if (p1Count === 0 && displayMoves.length > 0 && activePhase === 2) {
       p1Count = Math.min(displayMoves.length, Math.ceil(displayMoves.length / 2));
@@ -429,77 +594,83 @@ function buildPathTreeFlow(events, stepCount, size, method, solutionMoves, repla
 
     const p1Moves = activePhase === 1 && !isSolvedNow ? displayMoves : displayMoves.slice(0, p1Count);
     const p2Moves = activePhase === 2 || isSolvedNow ? displayMoves.slice(p1Count) : [];
+    const activeIdx = replayMode === "solution" ? solutionStep : displayMoves.length;
 
-    const activeIdx =
-      replayMode === "solution" ? solutionStep : displayMoves.length;
-
-    const COLS = 3;
-    const BASE_X = 0;
+    const HEADER_H = isCompact ? 34 : 42;
+    let curY = 0;
 
     // Phase 1 section header
     flowNodes.push({
       id: "phase-1-hdr",
       type: "phaseHeader",
-      position: { x: BASE_X, y: 0 },
+      position: { x: 0, y: curY },
       data: {
         label: `Phase 1: Reduce to G1 (${p1Moves.length} moves)`,
         isActivePhase: activePhase === 1 && !isSolvedNow,
+        isCompact,
       },
     });
+    curY += HEADER_H;
 
     // Root START node
     const startId = "fs-start";
     const isStartCurr = activeIdx === 0;
     if (isStartCurr) {
-      activeNodeCenter = { x: BASE_X + NODE_W / 2, y: 48 + NODE_H / 2 };
+      activeNodeCenter = { x: m.nodeW / 2, y: curY + m.nodeH / 2 };
     }
     flowNodes.push({
       id: startId,
       type: "cubeNode",
-      position: { x: BASE_X, y: 48 },
+      position: { x: 0, y: curY },
       data: {
         move: "START",
         depthLabel: "P1 d=0",
-        frontCells: isStartCurr ? activeCubeFront : null,
+        frontCells: extractFrontFaceFromCube(runningCube),
+        path: [],
         size,
         isRoot: true,
         isCurrent: isStartCurr,
         onActivePath: true,
         onSolutionPath: isSolvedNow,
+        isCompact,
       },
     });
 
-    const nodeByDepth = { 0: { id: startId, x: BASE_X, y: 48 } };
+    const nodeByDepth = { 0: { id: startId, x: 0, y: curY } };
     let prevId = startId;
+    const pathSoFar = [];
+    curY += m.vGap;
 
     for (let i = 0; i < p1Moves.length; i++) {
+      const move = p1Moves[i];
+      pathSoFar.push(move);
+      if (runningCube) applyMoveInPlace(runningCube, move);
+
       const id = `fs-p1-${i}`;
-      const col = i % COLS;
-      const row = Math.floor(i / COLS);
-      const x = BASE_X + col * H_GAP;
-      const y = 136 + row * V_GAP;
       const stepNumber = i + 1;
       const isCurr = stepNumber === activeIdx;
       const onActive = stepNumber <= activeIdx;
 
       if (isCurr) {
-        activeNodeCenter = { x: x + NODE_W / 2, y: y + NODE_H / 2 };
+        activeNodeCenter = { x: m.nodeW / 2, y: curY + m.nodeH / 2 };
       }
-      nodeByDepth[stepNumber] = { id, x, y };
+      nodeByDepth[stepNumber] = { id, x: 0, y: curY };
 
       flowNodes.push({
         id,
         type: "cubeNode",
-        position: { x, y },
+        position: { x: 0, y: curY },
         data: {
-          move: p1Moves[i],
+          move,
           depthLabel: `P1 d=${stepNumber}`,
-          frontCells: isCurr ? activeCubeFront : null,
+          frontCells: extractFrontFaceFromCube(runningCube),
+          path: pathSoFar.slice(),
           size,
           side: "forward",
           isCurrent: isCurr,
           onActivePath: onActive,
           onSolutionPath: isSolvedNow,
+          isCompact,
         },
       });
       flowEdges.push({
@@ -512,94 +683,71 @@ function buildPathTreeFlow(events, stepCount, size, method, solutionMoves, repla
         },
       });
       prevId = id;
+      curY += m.vGap;
     }
 
-    // Recently backtracked Phase 1 nodes (faded)
-    const p1RecentBt = collectRecentBacktracks(events, end, 1);
-    const p1TotalBt = events.slice(0, end).filter((e) => e.type === "backtrack" && (e.phase || 1) === 1).length;
-    p1RecentBt.forEach((bt, idx) => {
-      const parentRef = nodeByDepth[bt.parentDepth] || nodeByDepth[0];
-      const bx = BASE_X + COLS * H_GAP;
-      const by = 136 + idx * 72;
-      flowNodes.push({
-        id: `fs-p1-${bt.id}`,
-        type: "cubeNode",
-        position: { x: bx, y: by },
-        data: {
-          move: bt.move,
-          depthLabel: `P1 pruned d=${bt.depth}`,
-          frontCells: null,
-          size,
-          isBacktracked: true,
-          stepIdx: bt.stepIdx,
-        },
-      });
-      flowEdges.push({
-        id: `e-${parentRef.id}-fs-p1-${bt.id}`,
-        source: parentRef.id,
-        target: `fs-p1-${bt.id}`,
-        style: { stroke: "#8d99ae", strokeWidth: 1.3, strokeDasharray: "4 3" },
-      });
-    });
-
-    if (p1TotalBt > p1RecentBt.length) {
-      flowNodes.push({
-        id: "fs-p1-bt-more",
-        type: "collapsedNode",
-        position: { x: BASE_X + COLS * H_GAP, y: 136 + p1RecentBt.length * 72 },
-        data: { label: `+${p1TotalBt - p1RecentBt.length} P1 backtracks` },
-      });
-    }
+    // Attach Phase 1 backtracked nodes directly beside their parent
+    const p1BtByParent = groupBacktracksByParent(events, end, 1);
+    attachBacktracksBesideParents(
+      flowNodes,
+      flowEdges,
+      nodeByDepth,
+      p1BtByParent,
+      startCube,
+      size,
+      m,
+      isCompact,
+      "fs-p1"
+    );
 
     // Phase 2 section header
-    const p1RowsHeight = Math.max(
-      Math.max(1, Math.ceil(p1Moves.length / COLS)) * V_GAP,
-      p1RecentBt.length * 72
-    );
-    const p2StartY = 136 + p1RowsHeight + 32;
-
+    curY += 8;
     flowNodes.push({
       id: "phase-2-hdr",
       type: "phaseHeader",
-      position: { x: BASE_X, y: p2StartY },
+      position: { x: 0, y: curY },
       data: {
         label:
           p2Moves.length > 0
             ? `Phase 2: Solve inside G1 (${p2Moves.length} moves)`
             : "Phase 2: Solve inside G1 (pending G1)",
         isActivePhase: activePhase === 2,
+        isCompact,
       },
     });
+    curY += HEADER_H;
 
     for (let i = 0; i < p2Moves.length; i++) {
+      const move = p2Moves[i];
+      pathSoFar.push(move);
+      if (runningCube) applyMoveInPlace(runningCube, move);
+
       const id = `fs-p2-${i}`;
-      const col = i % COLS;
-      const row = Math.floor(i / COLS);
-      const x = BASE_X + col * H_GAP;
-      const y = p2StartY + 48 + row * V_GAP;
       const stepNumber = p1Moves.length + i + 1;
       const isGoal = isSolvedNow && stepNumber === displayMoves.length && solutionMoves.length > 0;
       const isCurr = stepNumber === activeIdx;
       const onActive = stepNumber <= activeIdx;
 
       if (isCurr) {
-        activeNodeCenter = { x: x + NODE_W / 2, y: y + NODE_H / 2 };
+        activeNodeCenter = { x: m.nodeW / 2, y: curY + m.nodeH / 2 };
       }
-      nodeByDepth[stepNumber] = { id, x, y };
+      nodeByDepth[stepNumber] = { id, x: 0, y: curY };
 
       flowNodes.push({
         id,
         type: "cubeNode",
-        position: { x, y },
+        position: { x: 0, y: curY },
         data: {
-          move: isGoal ? `${p2Moves[i]} (GOAL)` : p2Moves[i],
+          move: isGoal ? `${move} (GOAL)` : move,
           depthLabel: `P2 d=${stepNumber}`,
-          frontCells: isCurr ? activeCubeFront : null,
+          frontCells: extractFrontFaceFromCube(runningCube),
+          path: pathSoFar.slice(),
           size,
           side: "forward",
           isCurrent: isCurr,
           onActivePath: onActive,
           onSolutionPath: isSolvedNow,
+          isCompact,
         },
       });
       flowEdges.push({
@@ -612,49 +760,27 @@ function buildPathTreeFlow(events, stepCount, size, method, solutionMoves, repla
         },
       });
       prevId = id;
+      curY += m.vGap;
     }
 
-    // Recently backtracked Phase 2 nodes (faded)
-    const p2RecentBt = collectRecentBacktracks(events, end, 2);
-    const p2TotalBt = events.slice(0, end).filter((e) => e.type === "backtrack" && e.phase === 2).length;
-    p2RecentBt.forEach((bt, idx) => {
-      const parentRef = nodeByDepth[bt.parentDepth] || nodeByDepth[p1Moves.length] || nodeByDepth[0];
-      const bx = BASE_X + COLS * H_GAP;
-      const by = p2StartY + 48 + idx * 72;
-      flowNodes.push({
-        id: `fs-p2-${bt.id}`,
-        type: "cubeNode",
-        position: { x: bx, y: by },
-        data: {
-          move: bt.move,
-          depthLabel: `P2 pruned d=${bt.depth}`,
-          frontCells: null,
-          size,
-          isBacktracked: true,
-          stepIdx: bt.stepIdx,
-        },
-      });
-      flowEdges.push({
-        id: `e-${parentRef.id}-fs-p2-${bt.id}`,
-        source: parentRef.id,
-        target: `fs-p2-${bt.id}`,
-        style: { stroke: "#8d99ae", strokeWidth: 1.3, strokeDasharray: "4 3" },
-      });
-    });
-
-    if (p2TotalBt > p2RecentBt.length) {
-      flowNodes.push({
-        id: "fs-p2-bt-more",
-        type: "collapsedNode",
-        position: { x: BASE_X + COLS * H_GAP, y: p2StartY + 48 + p2RecentBt.length * 72 },
-        data: { label: `+${p2TotalBt - p2RecentBt.length} P2 backtracks` },
-      });
-    }
+    // Attach Phase 2 backtracked nodes directly beside their parent
+    const p2BtByParent = groupBacktracksByParent(events, end, 2);
+    attachBacktracksBesideParents(
+      flowNodes,
+      flowEdges,
+      nodeByDepth,
+      p2BtByParent,
+      startCube,
+      size,
+      m,
+      isCompact,
+      "fs-p2"
+    );
 
     return { nodes: flowNodes, edges: flowEdges, activeNodeCenter };
   }
 
-  // Standard DFS or Reverse path tree
+  // Standard DFS or Reverse top-down path tree
   const activeEvent = end > 0 ? events[end - 1] : null;
   const currentStack = activeEvent && Array.isArray(activeEvent.stack) ? activeEvent.stack : [];
   const movesToShow =
@@ -675,7 +801,7 @@ function buildPathTreeFlow(events, stepCount, size, method, solutionMoves, repla
 
   const isRootCurr = activeIdx === 0;
   if (isRootCurr) {
-    activeNodeCenter = { x: NODE_W / 2, y: NODE_H / 2 };
+    activeNodeCenter = { x: m.nodeW / 2, y: m.nodeH / 2 };
   }
 
   flowNodes.push({
@@ -685,47 +811,54 @@ function buildPathTreeFlow(events, stepCount, size, method, solutionMoves, repla
     data: {
       move: "START",
       depthLabel: "d=0",
-      frontCells: isRootCurr ? activeCubeFront : null,
+      frontCells: extractFrontFaceFromCube(runningCube),
+      path: [],
       size,
       isRoot: true,
       isCurrent: isRootCurr,
       onActivePath: true,
       onSolutionPath: true,
+      isCompact,
     },
   });
 
-  const COLS = 3;
   const nodeByDepth = { 0: { id: "pt-root", x: 0, y: 0 } };
   let prevId = "pt-root";
+  const pathSoFar = [];
   const isSolvedNow = replayMode === "solution" || (activeEvent && activeEvent.type === "solved");
 
   for (let i = 0; i < movesToShow.length; i++) {
+    const move = movesToShow[i];
+    pathSoFar.push(move);
+    if (runningCube) applyMoveInPlace(runningCube, move);
+
     const id = `pt-${i}`;
     const stepNum = i + 1;
-    const x = (i % COLS) * H_GAP;
-    const y = 88 + Math.floor(i / COLS) * V_GAP;
+    const y = stepNum * m.vGap;
     const isGoal = isSolvedNow && stepNum === movesToShow.length && solutionMoves.length > 0;
     const isCurr = stepNum === activeIdx;
     const onActive = stepNum <= activeIdx;
 
     if (isCurr) {
-      activeNodeCenter = { x: x + NODE_W / 2, y: y + NODE_H / 2 };
+      activeNodeCenter = { x: m.nodeW / 2, y: y + m.nodeH / 2 };
     }
-    nodeByDepth[stepNum] = { id, x, y };
+    nodeByDepth[stepNum] = { id, x: 0, y };
 
     flowNodes.push({
       id,
       type: "cubeNode",
-      position: { x, y },
+      position: { x: 0, y },
       data: {
-        move: isGoal ? `${movesToShow[i]} (GOAL)` : movesToShow[i],
+        move: isGoal ? `${move} (GOAL)` : move,
         depthLabel: `d=${stepNum}`,
-        frontCells: isCurr ? activeCubeFront : null,
+        frontCells: extractFrontFaceFromCube(runningCube),
+        path: pathSoFar.slice(),
         size,
         side: "forward",
         isCurrent: isCurr,
         onActivePath: onActive,
         onSolutionPath: isSolvedNow,
+        isCompact,
       },
     });
     flowEdges.push({
@@ -740,63 +873,91 @@ function buildPathTreeFlow(events, stepCount, size, method, solutionMoves, repla
     prevId = id;
   }
 
-  // Show recently backtracked DFS branches faded beside the active branch
   if (method === "dfs") {
-    const recentBt = collectRecentBacktracks(events, end, null);
-    const totalBt = events.slice(0, end).filter((e) => e.type === "backtrack").length;
-    recentBt.forEach((bt, idx) => {
-      const parentRef = nodeByDepth[bt.parentDepth] || nodeByDepth[0];
-      const bx = COLS * H_GAP;
-      const by = 88 + idx * 72;
-      flowNodes.push({
-        id: `dfs-${bt.id}`,
-        type: "cubeNode",
-        position: { x: bx, y: by },
-        data: {
-          move: bt.move,
-          depthLabel: `pruned d=${bt.depth}`,
-          frontCells: null,
-          size,
-          isBacktracked: true,
-          stepIdx: bt.stepIdx,
-        },
-      });
-      flowEdges.push({
-        id: `e-${parentRef.id}-dfs-${bt.id}`,
-        source: parentRef.id,
-        target: `dfs-${bt.id}`,
-        style: { stroke: "#8d99ae", strokeWidth: 1.3, strokeDasharray: "4 3" },
-      });
-    });
-
-    if (totalBt > recentBt.length) {
-      flowNodes.push({
-        id: "dfs-bt-more",
-        type: "collapsedNode",
-        position: { x: COLS * H_GAP, y: 88 + recentBt.length * 72 },
-        data: { label: `+${totalBt - recentBt.length} backtracks` },
-      });
-    }
+    const dfsBtByParent = groupBacktracksByParent(events, end, null);
+    attachBacktracksBesideParents(
+      flowNodes,
+      flowEdges,
+      nodeByDepth,
+      dfsBtByParent,
+      startCube,
+      size,
+      m,
+      isCompact,
+      "dfs"
+    );
   }
 
   return { nodes: flowNodes, edges: flowEdges, activeNodeCenter };
 }
 
 function SearchGraphCanvas({
-  nodes,
-  edges,
-  activeNodeCenter,
+  events,
+  stepCount,
+  method,
+  size,
+  solutionMoves,
+  replayMode,
+  solutionStep,
+  startCube,
   solveKey,
   isVisible,
+  expandedParents,
   onNodeClick,
 }) {
   const containerRef = useRef(null);
   const userMovedRef = useRef(false);
+  const programmaticMoveRef = useRef(false);
+  const programmaticTimerRef = useRef(null);
   const wasHiddenRef = useRef(false);
+  const focusCameraRef = useRef(null);
   const [cameraPaused, setCameraPaused] = useState(false);
+  const [containerWidth, setContainerWidth] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1024
+  );
   const reactFlow = useReactFlow();
 
-  // Focus camera on activeNodeCenter at a readable zoom (or fitView if no active center)
+  const isCompact = containerWidth < 520;
+
+  const { nodes, edges, activeNodeCenter } = useMemo(() => {
+    if (!events || events.length === 0) {
+      return { nodes: [], edges: [], activeNodeCenter: null };
+    }
+    if (method === "bfs" || method === "two_way_bfs") {
+      return buildBfsFlow(
+        events,
+        stepCount,
+        size,
+        expandedParents,
+        replayMode,
+        solutionStep,
+        isCompact
+      );
+    }
+    return buildPathTreeFlow(
+      events,
+      stepCount,
+      size,
+      method,
+      solutionMoves,
+      replayMode,
+      solutionStep,
+      startCube,
+      isCompact
+    );
+  }, [
+    events,
+    stepCount,
+    size,
+    method,
+    expandedParents,
+    replayMode,
+    solutionStep,
+    solutionMoves,
+    startCube,
+    isCompact,
+  ]);
+
   const focusCamera = useCallback(
     (instant = false) => {
       const el = containerRef.current;
@@ -807,18 +968,29 @@ function SearchGraphCanvas({
         return;
       }
 
+      programmaticMoveRef.current = true;
+      if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current);
+      programmaticTimerRef.current = setTimeout(() => {
+        programmaticMoveRef.current = false;
+      }, 100);
+
       if (activeNodeCenter) {
-        const readableZoom = rect.width < 500 ? 0.86 : 0.96;
-        reactFlow.setCenter(activeNodeCenter.x, activeNodeCenter.y, {
-          zoom: readableZoom,
-          duration: instant ? 0 : 160,
+        const m = getLayoutMetrics(rect.width < 520);
+        // Shift camera slightly right on path trees so parent + current + backtracked siblings are framed together
+        const isPathTree = method !== "bfs" && method !== "two_way_bfs";
+        const offsetX = isPathTree ? (rect.width < 520 ? 52 : 90) : 0;
+        reactFlow.setCenter(activeNodeCenter.x + offsetX, activeNodeCenter.y, {
+          zoom: m.zoom,
+          duration: 0,
         });
       } else {
-        reactFlow.fitView({ padding: 0.2, duration: instant ? 0 : 160 });
+        reactFlow.fitView({ padding: 0.2, duration: 0 });
       }
     },
-    [activeNodeCenter, reactFlow]
+    [activeNodeCenter, method, reactFlow]
   );
+
+  focusCameraRef.current = focusCamera;
 
   // Reset user pan/zoom lock whenever a new solve is loaded
   useEffect(() => {
@@ -829,9 +1001,8 @@ function SearchGraphCanvas({
   // Follow the active node whenever it moves (unless user manually panned/zoomed)
   useEffect(() => {
     if (userMovedRef.current) return;
-    const raf = requestAnimationFrame(() => focusCamera(false));
-    return () => cancelAnimationFrame(raf);
-  }, [focusCamera, solveKey]);
+    focusCamera(true);
+  }, [focusCamera, solveKey, stepCount, solutionStep, replayMode]);
 
   // Re-fit / re-center immediately when mobile Graph tab becomes visible
   useEffect(() => {
@@ -851,7 +1022,7 @@ function SearchGraphCanvas({
     };
   }, [isVisible, focusCamera]);
 
-  // ResizeObserver: re-center when container transitions from 0x0 or changes dimensions
+  // ResizeObserver: update compact mode and re-center when container becomes visible or resizes
   useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -866,27 +1037,31 @@ function SearchGraphCanvas({
         wasHiddenRef.current = true;
         return;
       }
+      setContainerWidth(Math.round(width));
       const changed = Math.abs(width - lastW) > 4 || Math.abs(height - lastH) > 4;
       if (wasHiddenRef.current || changed) {
         wasHiddenRef.current = false;
         lastW = width;
         lastH = height;
         if (!userMovedRef.current) {
-          requestAnimationFrame(() => focusCamera(true));
+          requestAnimationFrame(() => {
+            if (focusCameraRef.current) focusCameraRef.current(true);
+          });
         }
       }
     });
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [focusCamera]);
+  }, []);
 
   function handleMoveStart(event) {
-    // React Flow passes a DOM event for user pan/zoom and null for programmatic moves
-    if (event) {
-      userMovedRef.current = true;
-      setCameraPaused(true);
+    if (!event || programmaticMoveRef.current) return;
+    if (event.type && !["mousedown", "pointerdown", "touchstart", "wheel"].includes(event.type)) {
+      return;
     }
+    userMovedRef.current = true;
+    setCameraPaused(true);
   }
 
   function handleResumeFollow() {
@@ -937,48 +1112,11 @@ function SearchGraph({
   solutionMoves = [],
   replayMode = "search",
   solutionStep = 0,
-  activeCubeState = null,
+  startCube = null,
   isVisible = true,
   onSelectStep = null,
 }) {
   const [expandedParents, setExpandedParents] = useState({});
-
-  const activeFrontCells = useMemo(() => {
-    if (!activeCubeState || !activeCubeState.F) return null;
-    const cells = [];
-    for (let r = 0; r < activeCubeState.F.length; r++) {
-      for (let c = 0; c < activeCubeState.F[r].length; c++) {
-        cells.push(activeCubeState.F[r][c]);
-      }
-    }
-    return cells;
-  }, [activeCubeState]);
-
-  const { nodes, edges, activeNodeCenter } = useMemo(() => {
-    if (!events || events.length === 0) {
-      return { nodes: [], edges: [], activeNodeCenter: null };
-    }
-    if (method === "bfs" || method === "two_way_bfs") {
-      return buildBfsFlow(
-        events,
-        stepCount,
-        size,
-        expandedParents,
-        replayMode,
-        solutionStep
-      );
-    }
-    return buildPathTreeFlow(
-      events,
-      stepCount,
-      size,
-      method,
-      solutionMoves,
-      replayMode,
-      solutionStep,
-      activeFrontCells
-    );
-  }, [events, stepCount, size, method, expandedParents, replayMode, solutionStep, solutionMoves, activeFrontCells]);
 
   function handleNodeClick(_evt, node) {
     if (node.type === "collapsedNode" && node.data && node.data.parentId) {
@@ -1006,11 +1144,17 @@ function SearchGraph({
   return (
     <ReactFlowProvider>
       <SearchGraphCanvas
-        nodes={nodes}
-        edges={edges}
-        activeNodeCenter={activeNodeCenter}
+        events={events}
+        stepCount={stepCount}
+        method={method}
+        size={size}
+        solutionMoves={solutionMoves}
+        replayMode={replayMode}
+        solutionStep={solutionStep}
+        startCube={startCube}
         solveKey={solveKey}
         isVisible={isVisible}
+        expandedParents={expandedParents}
         onNodeClick={handleNodeClick}
       />
     </ReactFlowProvider>

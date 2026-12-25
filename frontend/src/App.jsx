@@ -892,7 +892,7 @@ function App() {
                 solutionMoves={solutionMoves}
                 replayMode={replayMode}
                 solutionStep={solutionStep}
-                activeCubeState={cubeState}
+                startCube={solveStartCube}
                 isVisible={mobileView === "graph"}
                 onSelectStep={(step) => {
                   setIsPlaying(false);
