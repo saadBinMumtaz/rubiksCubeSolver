@@ -461,6 +461,27 @@ p {
   --xy-controls-button-border-color: #8d99ae;
 }
 
+.graph-follow-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 10;
+  padding: 5px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #ffffff;
+  background-color: var(--space-indigo);
+  border: 1px solid var(--space-indigo);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.graph-follow-btn:hover {
+  background-color: var(--punch-red);
+  border-color: var(--punch-red);
+}
+
 .graph-empty {
   flex: 1;
   display: flex;
@@ -655,11 +676,14 @@ p {
 
 .timeline-moves {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 5px;
   width: 100%;
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
+  scroll-behavior: smooth;
   padding-bottom: 2px;
 }
 

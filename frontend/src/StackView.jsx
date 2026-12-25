@@ -44,7 +44,7 @@ const itemStyle = {
 
 const topItemStyle = {
   ...itemStyle,
-  borderColor: "#ef233c",
+  border: "1px solid #ef233c",
   backgroundColor: "#2b2d42",
   color: "#ffffff",
 };

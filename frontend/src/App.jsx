@@ -175,6 +175,7 @@ function App() {
   const requestIdRef = useRef(0);
   const pendingCubeRef = useRef(null);
   const moveSeqRef = useRef(0);
+  const activeMoveChipRef = useRef(null);
 
   const isLocked = isBusy || isPlaying;
   const is3x3LearnMode = cubeSize === 3 && (solverMethod === "bfs" || solverMethod === "dfs");
@@ -337,6 +338,17 @@ function App() {
       setErrorText(err.message || "Could not update playback step.");
     }
   }
+
+  // Keep the active solution move chip scrolled into view on its single horizontal row
+  useEffect(() => {
+    if (replayMode === "solution" && activeMoveChipRef.current) {
+      activeMoveChipRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "center",
+      });
+    }
+  }, [replayMode, solutionStep]);
 
   // Single unified auto-play timer driving whichever replay mode is active
   useEffect(() => {
@@ -881,6 +893,7 @@ function App() {
                 replayMode={replayMode}
                 solutionStep={solutionStep}
                 activeCubeState={cubeState}
+                isVisible={mobileView === "graph"}
                 onSelectStep={(step) => {
                   setIsPlaying(false);
                   setReplayMode("search");
@@ -1086,14 +1099,16 @@ function App() {
           <div className="timeline-moves" aria-label="Solution move chips">
             {solutionMoves.map((move, idx) => {
               const stepNum = idx + 1;
+              const isActiveChip = replayMode === "solution" && stepNum === solutionStep;
               let cls = "move-chip";
               if (replayMode === "solution") {
                 if (stepNum < solutionStep) cls += " done";
-                else if (stepNum === solutionStep) cls += " active";
+                else if (isActiveChip) cls += " active";
               }
               return (
                 <button
                   key={`${stepNum}-${move}`}
+                  ref={isActiveChip ? activeMoveChipRef : null}
                   type="button"
                   className={cls}
                   disabled={isBusy}

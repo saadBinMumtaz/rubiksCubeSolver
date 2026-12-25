@@ -16,6 +16,7 @@ DEFAULT_TIME_LIMIT = 10.0
 # IDA* uses O(depth) memory (no state table growth), so let maxSeconds govern by default
 DEFAULT_STATE_LIMIT = None
 MAX_RECORDED_EVENTS = 250
+MAX_PHASE_EVENTS = 125
 
 CACHE_DIR = os.path.join(os.path.dirname(__file__), "cache")
 CACHE_PATH = os.path.join(CACHE_DIR, "kociemba_3x3.pkl")
@@ -547,8 +548,11 @@ def solveKociemba(
 
     pathStack = Stack()
     p1Indices = []
-    events = []
-    truncated = [False]
+    phaseBudget = max(2, maxEvents // 2) if maxEvents else MAX_PHASE_EVENTS
+    p1Events = []
+    p2Events = []
+    p1Truncated = [False]
+    p2Truncated = [False]
     explored = [1]
     stopReason = [None]
 
@@ -567,7 +571,7 @@ def solveKociemba(
 
         if cpIdx == 0 and epIdx == 0 and seIdx == 0:
             topMove = None if pathStack.isEmpty() else pathStack.peek()
-            addKociembaEvent(events, "solved", topMove, p1Depth + depth, pathStack, phase=2, maxEvents=maxEvents, truncatedRef=truncated)
+            addKociembaEvent(p2Events, "solved", topMove, p1Depth + depth, pathStack, phase=2, maxEvents=phaseBudget, truncatedRef=p2Truncated)
             return True
 
         cpRow = cpMove[cpIdx]
@@ -577,31 +581,31 @@ def solveKociemba(
         for m2 in NEXT_MOVES_10[lastP2Idx]:
             if maxStates is not None and explored[0] >= maxStates:
                 stopReason[0] = "state_limit"
-                addKociembaEvent(events, "limit", PHASE2_MOVES[m2], p1Depth + depth, pathStack, phase=2, reason="state_limit", maxEvents=maxEvents, truncatedRef=truncated)
+                addKociembaEvent(p2Events, "limit", PHASE2_MOVES[m2], p1Depth + depth, pathStack, phase=2, reason="state_limit", maxEvents=phaseBudget, truncatedRef=p2Truncated)
                 return False
 
             if maxSeconds <= 0 or (explored[0] & 255) == 0:
                 if (time.perf_counter() - startTime) >= maxSeconds:
                     stopReason[0] = "time_limit"
-                    addKociembaEvent(events, "limit", PHASE2_MOVES[m2], p1Depth + depth, pathStack, phase=2, reason="time_limit", maxEvents=maxEvents, truncatedRef=truncated)
+                    addKociembaEvent(p2Events, "limit", PHASE2_MOVES[m2], p1Depth + depth, pathStack, phase=2, reason="time_limit", maxEvents=phaseBudget, truncatedRef=p2Truncated)
                     return False
 
             moveText = PHASE2_MOVES[m2]
             pathStack.push(moveText)
             explored[0] += 1
-            if len(events) < maxEvents:
-                addKociembaEvent(events, "push", moveText, p1Depth + depth + 1, pathStack, phase=2, maxEvents=maxEvents, truncatedRef=truncated)
+            if len(p2Events) < phaseBudget:
+                addKociembaEvent(p2Events, "push", moveText, p1Depth + depth + 1, pathStack, phase=2, maxEvents=phaseBudget, truncatedRef=p2Truncated)
             else:
-                truncated[0] = True
+                p2Truncated[0] = True
 
             if searchPhase2(cpRow[m2], epRow[m2], seRow[m2], depth + 1, bound, m2, p1Depth, p2Limit):
                 return True
 
             lastMove = pathStack.pop()
-            if len(events) < maxEvents:
-                addKociembaEvent(events, "backtrack", lastMove, p1Depth + depth, pathStack, phase=2, inverse=inverses10[m2], maxEvents=maxEvents, truncatedRef=truncated)
+            if len(p2Events) < phaseBudget:
+                addKociembaEvent(p2Events, "backtrack", lastMove, p1Depth + depth, pathStack, phase=2, inverse=inverses10[m2], maxEvents=phaseBudget, truncatedRef=p2Truncated)
             else:
-                truncated[0] = True
+                p2Truncated[0] = True
 
             if stopReason[0] is not None:
                 return False
@@ -609,6 +613,10 @@ def solveKociemba(
         return False
 
     def tryPhase2():
+        # Reset Phase 2 event buffer for this G1 entry so replay captures the winning Phase 2
+        p2Events.clear()
+        p2Truncated[0] = False
+
         # Apply Phase 1 cubie moves to compute exact G1 coordinates
         cp, co, ep, eo = startCp, startCo, startEp, startEo
         for m1 in p1Indices:
@@ -621,23 +629,23 @@ def solveKociemba(
 
         if cpIdx == 0 and udEpIdx == 0 and seIdx == 0:
             topMove = None if pathStack.isEmpty() else pathStack.peek()
-            addKociembaEvent(events, "solved", topMove, p1Depth, pathStack, phase=2, maxEvents=maxEvents, truncatedRef=truncated)
+            addKociembaEvent(p2Events, "solved", topMove, p1Depth, pathStack, phase=2, maxEvents=phaseBudget, truncatedRef=p2Truncated)
             return True
 
-        # Avoid starting Phase 2 on the exact same face that ended Phase 1
-        lastFace = MOVE_FACE_18[p1Indices[-1]] if p1Indices else None
-        initBound = max(prunCpSlice[cpIdx * 24 + seIdx], prunUdEpSlice[udEpIdx * 24 + seIdx])
         # Cap Phase 2 search depth at 15 and per-attempt budget at 15k states so hard G1
         # entries fail fast (~0.02s) and Phase 1 immediately retries a different Phase 1 solution
         maxP2Bound = 15
-        if initBound > maxP2Bound:
-            return False
+        if initBound := max(prunCpSlice[cpIdx * 24 + seIdx], prunUdEpSlice[udEpIdx * 24 + seIdx]):
+            if initBound > maxP2Bound:
+                return False
+        else:
+            initBound = 0
         p2Budget = explored[0] + 15000
         p2Limit = p2Budget if maxStates is None else min(maxStates, p2Budget)
+        lastFace = MOVE_FACE_18[p1Indices[-1]] if p1Indices else None
         for bound in range(initBound, maxP2Bound + 1):
             if explored[0] >= p2Limit:
                 return False
-            # Pick a synthetic lastP2Idx matching lastFace if possible
             startLast = None
             if lastFace is not None:
                 for idx10, f10 in enumerate(MOVE_FACE_10):
@@ -678,33 +686,33 @@ def solveKociemba(
         for m1 in NEXT_MOVES_18[lastM1]:
             if maxStates is not None and explored[0] >= maxStates:
                 stopReason[0] = "state_limit"
-                addKociembaEvent(events, "limit", ALL_18_MOVES[m1], depth, pathStack, phase=1, reason="state_limit", maxEvents=maxEvents, truncatedRef=truncated)
+                addKociembaEvent(p1Events, "limit", ALL_18_MOVES[m1], depth, pathStack, phase=1, reason="state_limit", maxEvents=phaseBudget, truncatedRef=p1Truncated)
                 return False
 
             if maxSeconds <= 0 or (explored[0] & 255) == 0:
                 if (time.perf_counter() - startTime) >= maxSeconds:
                     stopReason[0] = "time_limit"
-                    addKociembaEvent(events, "limit", ALL_18_MOVES[m1], depth, pathStack, phase=1, reason="time_limit", maxEvents=maxEvents, truncatedRef=truncated)
+                    addKociembaEvent(p1Events, "limit", ALL_18_MOVES[m1], depth, pathStack, phase=1, reason="time_limit", maxEvents=phaseBudget, truncatedRef=p1Truncated)
                     return False
 
             moveText = ALL_18_MOVES[m1]
             pathStack.push(moveText)
             p1Indices.append(m1)
             explored[0] += 1
-            if len(events) < maxEvents:
-                addKociembaEvent(events, "push", moveText, depth + 1, pathStack, phase=1, maxEvents=maxEvents, truncatedRef=truncated)
+            if len(p1Events) < phaseBudget:
+                addKociembaEvent(p1Events, "push", moveText, depth + 1, pathStack, phase=1, maxEvents=phaseBudget, truncatedRef=p1Truncated)
             else:
-                truncated[0] = True
+                p1Truncated[0] = True
 
             if searchPhase1(tRow[m1], fRow[m1], sRow[m1], depth + 1, bound, m1):
                 return True
 
             p1Indices.pop()
             lastMove = pathStack.pop()
-            if len(events) < maxEvents:
-                addKociembaEvent(events, "backtrack", lastMove, depth, pathStack, phase=1, inverse=inverses18[m1], maxEvents=maxEvents, truncatedRef=truncated)
+            if len(p1Events) < phaseBudget:
+                addKociembaEvent(p1Events, "backtrack", lastMove, depth, pathStack, phase=1, inverse=inverses18[m1], maxEvents=phaseBudget, truncatedRef=p1Truncated)
             else:
-                truncated[0] = True
+                p1Truncated[0] = True
 
             if stopReason[0] is not None:
                 return False
@@ -720,18 +728,23 @@ def solveKociemba(
         if stopReason[0] is not None:
             break
 
+    # Combine Phase 1 + Phase 2 event buffers with sequential step numbers
+    combinedEvents = p1Events + p2Events
+    for idx, ev in enumerate(combinedEvents):
+        ev["step"] = idx + 1
+
     elapsed = round(time.perf_counter() - startTime, 6)
     status = "solved" if found else (stopReason[0] or "depth_limit")
 
     return {
         "moves": pathStack.toList() if found else [],
-        "events": events,
+        "events": combinedEvents,
         "explored": explored[0],
         "seconds": elapsed,
         "status": status,
         "method": "full_solve",
         "alreadySolved": False,
-        "truncated": truncated[0],
+        "truncated": p1Truncated[0] or p2Truncated[0],
     }
 
 
@@ -758,6 +771,8 @@ if __name__ == "__main__":
         for m in res["moves"]:
             applyMove(check, m)
         assert isSolved(check), f"Seed {seed} solution did not solve cube!"
-        print(f"Seed {seed}: solved in {len(res['moves'])} moves ({res['seconds']:.3f}s, {res['explored']} states)")
+        phases = {ev.get("phase") for ev in res["events"]}
+        assert 2 in phases, f"Seed {seed} missing Phase 2 events!"
+        print(f"Seed {seed}: solved in {len(res['moves'])} moves ({res['seconds']:.3f}s, {res['explored']} states, phases={sorted(phases)})")
 
     print("3x3 Kociemba Full Solve checks OK")
