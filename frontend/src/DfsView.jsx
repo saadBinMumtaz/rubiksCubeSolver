@@ -74,8 +74,17 @@ const topPillStyle = {
   borderRadius: "999px",
   fontSize: "0.7rem",
   fontWeight: 700,
-  color: "var(--text-main)",
-  backgroundColor: "var(--accent-blue)",
+  color: "#ffffff",
+  backgroundColor: "var(--space-indigo)",
+};
+
+const shortenedBadgeStyle = {
+  padding: "2px 7px",
+  borderRadius: "999px",
+  fontSize: "0.72rem",
+  fontWeight: 600,
+  color: "#ffffff",
+  backgroundColor: "var(--punch-red)",
 };
 
 const baseBannerStyle = {
@@ -171,16 +180,6 @@ function formatEventSummary(ev) {
   }
   return ev.type;
 }
-
-const shortenedBadgeStyle = {
-  padding: "2px 7px",
-  borderRadius: "999px",
-  fontSize: "0.72rem",
-  fontWeight: 600,
-  color: "#fbbf24",
-  border: "1px solid rgba(251, 191, 36, 0.55)",
-  backgroundColor: "rgba(251, 191, 36, 0.12)",
-};
 
 function DfsView({ events = [], stepIndex = null, stepDelayMs = 450, truncated = false }) {
   const [localIndex, setLocalIndex] = useState(0);

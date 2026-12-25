@@ -74,8 +74,17 @@ const topPillStyle = {
   borderRadius: "999px",
   fontSize: "0.7rem",
   fontWeight: 700,
-  color: "var(--text-main)",
-  backgroundColor: "var(--accent-blue)",
+  color: "#ffffff",
+  backgroundColor: "var(--space-indigo)",
+};
+
+const shortenedBadgeStyle = {
+  padding: "2px 7px",
+  borderRadius: "999px",
+  fontSize: "0.72rem",
+  fontWeight: 600,
+  color: "#ffffff",
+  backgroundColor: "var(--punch-red)",
 };
 
 const actionBannerStyle = {
@@ -131,16 +140,6 @@ const smallBtnStyle = {
   border: "1px solid var(--border-color)",
   borderRadius: "6px",
   cursor: "pointer",
-};
-
-const shortenedBadgeStyle = {
-  padding: "2px 7px",
-  borderRadius: "999px",
-  fontSize: "0.72rem",
-  fontWeight: 600,
-  color: "#fbbf24",
-  border: "1px solid rgba(251, 191, 36, 0.55)",
-  backgroundColor: "rgba(251, 191, 36, 0.12)",
 };
 
 function StackView({ events = [], stepIndex = null, stepDelayMs = 600, truncated = false }) {

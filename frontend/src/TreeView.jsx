@@ -8,9 +8,8 @@ const SHORTENED_BADGE_STYLE = {
   borderRadius: "999px",
   fontSize: "0.72rem",
   fontWeight: 600,
-  color: "#fbbf24",
-  border: "1px solid rgba(251, 191, 36, 0.55)",
-  backgroundColor: "rgba(251, 191, 36, 0.12)",
+  color: "#ffffff",
+  backgroundColor: "var(--punch-red)",
 };
 
 // Rebuild tree nodes and parent-child links from recorded BFS / Two-Way BFS events
@@ -161,13 +160,13 @@ function TreeView({ events = [], eventCount, method, truncated = false }) {
             const from = positions[node.parentKey];
             const to = positions[node.stateKey];
             const onPath = pathKeys.has(node.stateKey) && pathKeys.has(node.parentKey);
-            let edgeStroke = "#475569";
+            let edgeStroke = "#8d99ae";
             if (onPath) {
-              edgeStroke = "#22c55e";
+              edgeStroke = "#ef233c";
             } else if (node.side === "forward") {
-              edgeStroke = "#3b82f6";
+              edgeStroke = "#2b2d42";
             } else if (node.side === "backward") {
-              edgeStroke = "#a855f7";
+              edgeStroke = "#8d99ae";
             }
             return (
               <line
@@ -177,8 +176,7 @@ function TreeView({ events = [], eventCount, method, truncated = false }) {
                 x2={to.x}
                 y2={to.y}
                 stroke={edgeStroke}
-                strokeWidth={onPath ? 2.6 : 1.5}
-                strokeOpacity={onPath ? 1 : 0.78}
+                strokeWidth={onPath ? 2.6 : 1.4}
               />
             );
           })}
@@ -190,26 +188,29 @@ function TreeView({ events = [], eventCount, method, truncated = false }) {
             const isGoal = node.stateKey === goalKey;
             const onPath = pathKeys.has(node.stateKey);
 
-            let fill = "#1e293b";
-            let stroke = "#64748b";
+            let fill = "#ffffff";
+            let stroke = "#8d99ae";
+            let textColor = "#2b2d42";
             if (isRoot && node.side === "backward") {
-              fill = "#6b21a8";
-              stroke = "#c084fc";
+              fill = "#8d99ae";
+              stroke = "#2b2d42";
+              textColor = "#ffffff";
             } else if (isRoot) {
-              fill = "#1d4ed8";
-              stroke = "#60a5fa";
-            } else if (isGoal) {
-              fill = "#15803d";
-              stroke = "#4ade80";
-            } else if (onPath) {
-              fill = "#14532d";
-              stroke = "#22c55e";
+              fill = "#2b2d42";
+              stroke = "#2b2d42";
+              textColor = "#ffffff";
+            } else if (isGoal || onPath) {
+              fill = "#ef233c";
+              stroke = "#ef233c";
+              textColor = "#ffffff";
             } else if (node.side === "forward") {
-              fill = "#1e3a5f";
-              stroke = "#3b82f6";
+              fill = "#2b2d42";
+              stroke = "#2b2d42";
+              textColor = "#ffffff";
             } else if (node.side === "backward") {
-              fill = "#3b1f5e";
-              stroke = "#a855f7";
+              fill = "#8d99ae";
+              stroke = "#2b2d42";
+              textColor = "#ffffff";
             }
 
             const label = isRoot
@@ -236,10 +237,10 @@ function TreeView({ events = [], eventCount, method, truncated = false }) {
                   x={0}
                   y={4}
                   textAnchor="middle"
-                  fill="#f8fafc"
+                  fill={textColor}
                   fontSize="11"
                   fontFamily="var(--font-mono)"
-                  fontWeight={onPath || isRoot ? "700" : "500"}
+                  fontWeight={onPath || isRoot ? "700" : "600"}
                 >
                   {label}
                 </text>
@@ -251,9 +252,9 @@ function TreeView({ events = [], eventCount, method, truncated = false }) {
 
       <p style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
         {hasSides
-          ? "Blue: Forward · Purple: Backward · Green: Solution path (* = Goal)"
-          : "Blue: Start · Green: Winning path (* = Goal)"}{" "}
-        · Showing up to {MAX_PER_LEVEL} nodes per depth
+          ? "Indigo: Forward | Lavender: Backward | Red: Solution path (* = Goal)"
+          : "Indigo: Start | Red: Solution path (* = Goal)"}{" "}
+        | Up to {MAX_PER_LEVEL} nodes per depth
       </p>
     </div>
   );

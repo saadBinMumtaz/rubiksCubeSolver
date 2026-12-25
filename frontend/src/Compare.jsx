@@ -158,6 +158,7 @@ function getRowLabel(item) {
   if (!item) return "-";
   if (item.label) return item.label;
   if (item.method === "two_way_bfs") return "Two-way BFS";
+  if (item.method === "full_solve") return "Full Solve";
   return (item.method || "-").toUpperCase();
 }
 
@@ -208,10 +209,11 @@ export function SolverStats({ result = null }) {
 }
 
 const METHOD_COLORS = {
-  bfs: "var(--accent-blue)",
-  two_way_bfs: "var(--accent-blue)",
-  dfs: "var(--cube-orange)",
-  reverse: "var(--cube-green)",
+  bfs: "var(--space-indigo)",
+  two_way_bfs: "var(--space-indigo)",
+  full_solve: "var(--punch-red)",
+  dfs: "var(--lavender-grey)",
+  reverse: "#4a4f66",
 };
 
 const METRIC_OPTIONS = [

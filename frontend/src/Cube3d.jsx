@@ -307,17 +307,17 @@ function getDefaultCameraPosition(cubeSize) {
 
 const resetBtnStyle = {
   position: "absolute",
-  top: "10px",
-  right: "10px",
+  top: "8px",
+  right: "8px",
   zIndex: 2,
-  minHeight: "36px",
-  padding: "6px 12px",
+  minHeight: "34px",
+  padding: "5px 10px",
   fontFamily: "var(--font-mono)",
-  fontSize: "0.78rem",
+  fontSize: "0.75rem",
   fontWeight: 600,
-  color: "var(--text-main)",
-  backgroundColor: "rgba(30, 41, 59, 0.88)",
-  border: "1px solid var(--border-color)",
+  color: "var(--space-indigo)",
+  backgroundColor: "#ffffff",
+  border: "1px solid var(--lavender-grey)",
   borderRadius: "6px",
   cursor: "pointer",
 };
@@ -380,7 +380,7 @@ function Cube3d({
     const height = container.clientHeight || 380;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x111827);
+    scene.background = new THREE.Color(0xe4e9ed);
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
@@ -473,21 +473,21 @@ function Cube3d({
     window.addEventListener("pointerup", handlePointerEnd);
     window.addEventListener("pointercancel", handlePointerEnd);
 
-    // Three-point + hemisphere lighting so every face stays bright from any angle
-    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 0.65);
+    // Even, high-clarity lighting so all 6 sticker faces stay crisp on light background
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd8dee9, 0.95);
     scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(0xffffff, 0.85);
-    keyLight.position.set(6, 9, 7);
+    keyLight.position.set(6, 9, 8);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xe2e8f0, 0.55);
-    fillLight.position.set(-6, -4, -6);
-    scene.add(fillLight);
+    const frontFillLight = new THREE.DirectionalLight(0xffffff, 0.65);
+    frontFillLight.position.set(-4, 3, 9);
+    scene.add(frontFillLight);
 
-    const rimLight = new THREE.DirectionalLight(0xbfdbfe, 0.35);
-    rimLight.position.set(-4, 6, -5);
-    scene.add(rimLight);
+    const backFillLight = new THREE.DirectionalLight(0xe2e8f0, 0.5);
+    backFillLight.position.set(-6, -4, -6);
+    scene.add(backFillLight);
 
     // Render loop also steps any active face turn animation
     let frameId = 0;
@@ -645,7 +645,7 @@ function Cube3d({
   }, [activeMove, cubeState, size, turnDurationMs]);
 
   return (
-    <div style={{ position: "relative", width: "100%", height: "clamp(260px, 58vw, 380px)" }}>
+    <div style={{ position: "relative", width: "100%", height: "100%", minHeight: "230px" }}>
       <button
         type="button"
         style={resetBtnStyle}

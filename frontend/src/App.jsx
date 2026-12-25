@@ -16,25 +16,27 @@ import DfsView from "./DfsView.jsx";
 import Help from "./Help.jsx";
 import History from "./History.jsx";
 import Loader from "./Loader.jsx";
-import Picker, { SolverPicker } from "./Picker.jsx";
-import Player from "./Player.jsx";
+import Picker, { SolverPicker, getSupportedSolvers } from "./Picker.jsx";
 import QueueView from "./QueueView.jsx";
 import StackView from "./StackView.jsx";
 import TreeView from "./TreeView.jsx";
 import VisitedView from "./VisitedView.jsx";
 
 const SCRAMBLE_LIMITS = { 2: 20, 3: 20, 4: 40, 5: 40 };
-const INTERACTIVE_TIMEOUT_SEC = 4.0;
-
-const DSA_TABS = [
-  { id: "bfs", label: "BFS (Queue · Hash · Tree)" },
-  { id: "dfs", label: "DFS (Backtracking)" },
-  { id: "reverse", label: "Reverse (LIFO Stack)" },
-  { id: "history", label: "Linked List (History)" },
-  { id: "compare", label: "Compare (Table & Chart)" },
+const SPEED_OPTIONS = [
+  { label: "0.5x", ms: 1000 },
+  { label: "1x", ms: 500 },
+  { label: "2x", ms: 250 },
 ];
 
-// Compute the inverse of a move string like "R" -> "R'", "2U'" -> "2U", "F2" -> "F2"
+const DSA_TABS = [
+  { id: "bfs", label: "BFS (Queue / Hash / Tree)" },
+  { id: "dfs", label: "DFS / Full Solve" },
+  { id: "reverse", label: "Reverse (Stack)" },
+  { id: "history", label: "History (Linked List)" },
+  { id: "compare", label: "Compare" },
+];
+
 function getInverseMove(move) {
   if (!move) return "";
   if (move.endsWith("'")) return move.slice(0, -1);
@@ -42,38 +44,44 @@ function getInverseMove(move) {
   return `${move}'`;
 }
 
-// Build a plain-English message when BFS or DFS stops at a limit
-function getLimitMessage(result) {
-  if (!result || result.status === "solved") {
-    return "";
-  }
-
-  const label = result.method ? result.method.toUpperCase() : "Search";
-  if (result.status === "time_limit") {
-    return `${label} stopped at the time limit (${result.seconds}s, ${result.explored} states explored).`;
-  }
-  if (result.status === "state_limit") {
-    return `${label} stopped at the state limit (${result.explored} states explored in ${result.seconds}s).`;
-  }
-  if (result.status === "depth_limit") {
-    return `${label} reached its depth limit (${result.explored} states explored in ${result.seconds}s).`;
-  }
-  return `${label} stopped with status "${result.status}" (${result.explored} states explored).`;
+function getDefaultSolver(size) {
+  if (size === 2) return "bfs";
+  if (size === 3) return "full_solve";
+  return "reverse";
 }
 
-// Main layout for the CubeMaster web app
+function getLimitMessage(result) {
+  if (!result || result.status === "solved") return "";
+  const label =
+    result.method === "full_solve"
+      ? "Full Solve"
+      : result.method === "two_way_bfs"
+        ? "Two-way BFS"
+        : (result.method || "Solver").toUpperCase();
+  if (result.status === "time_limit") {
+    return `${label} stopped at the time limit (${result.seconds}s, ${result.explored} states).`;
+  }
+  if (result.status === "state_limit") {
+    return `${label} stopped at the state limit (${result.explored} states in ${result.seconds}s).`;
+  }
+  if (result.status === "depth_limit") {
+    return `${label} reached its depth limit (${result.explored} states in ${result.seconds}s).`;
+  }
+  return `${label} stopped with status "${result.status}".`;
+}
+
 function App() {
   const [cubeSize, setCubeSize] = useState(3);
-  const [solverMethod, setSolverMethod] = useState("bfs");
-  const [scrambleLength, setScrambleLength] = useState(3);
+  const [solverMethod, setSolverMethod] = useState("full_solve");
+  const [scrambleLength, setScrambleLength] = useState(10);
   const [cubeState, setCubeState] = useState(null);
 
-  // Move history (Doubly Linked List model: moves array + current index pointer)
+  // Move history (Doubly Linked List model)
   const [moveHistory, setMoveHistory] = useState([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [generatedScrambleCount, setGeneratedScrambleCount] = useState(0);
 
-  // Solver results preserved separately so fallback never erases BFS/DFS events
+  // Solver results (no silent fallback — each solver reports its own honest outcome)
   const [solveResult, setSolveResult] = useState(null);
   const [bfsResult, setBfsResult] = useState(null);
   const [dfsResult, setDfsResult] = useState(null);
@@ -85,31 +93,33 @@ function App() {
   const [currentStep, setCurrentStep] = useState(0);
   const [searchEventStep, setSearchEventStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState(600);
+  const [playbackSpeed, setPlaybackSpeed] = useState(500);
   const [activeMove, setActiveMove] = useState(null);
 
-  // UI state
-  const [activeDsaTab, setActiveDsaTab] = useState("bfs");
+  // Layout & UI state
+  const [activeDsaTab, setActiveDsaTab] = useState("dfs");
+  const [mobileView, setMobileView] = useState("cube"); // "cube" | "graph" | "data"
   const [showManualPad, setShowManualPad] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState("");
   const [limitNotice, setLimitNotice] = useState("");
   const [errorText, setErrorText] = useState("");
   const [validNotice, setValidNotice] = useState("");
 
-  // Refs to prevent stale async responses and coordinate 3D animation completion
   const requestIdRef = useRef(0);
   const pendingCubeRef = useRef(null);
   const moveSeqRef = useRef(0);
 
   const isLocked = isBusy || isPlaying;
-  const maxScramble = SCRAMBLE_LIMITS[cubeSize] || 20;
+  const is3x3LearnMode = cubeSize === 3 && (solverMethod === "bfs" || solverMethod === "dfs");
+  const maxScramble = is3x3LearnMode ? 4 : SCRAMBLE_LIMITS[cubeSize] || 20;
+  const scramblePresets = is3x3LearnMode ? [1, 2, 3, 4] : [3, 5, 10, maxScramble];
   const activeHistoryMoves = historyIndex >= 0 ? moveHistory.slice(0, historyIndex + 1) : [];
   const manualMoveCount = Math.max(0, activeHistoryMoves.length - generatedScrambleCount);
-  const scramblePresets = [3, 5, 10, maxScramble];
+  const solutionMoves = solveResult ? solveResult.moves : [];
 
-  // Trigger a smooth 3D slice turn animation, then commit the next cube state
   function animateMoveToState(move, nextCube) {
     pendingCubeRef.current = nextCube;
     moveSeqRef.current += 1;
@@ -124,7 +134,6 @@ function App() {
     setActiveMove(null);
   }
 
-  // Clear solver & playback state (used on reset, scramble, or size change)
   function clearSolveState() {
     setSolveResult(null);
     setBfsResult(null);
@@ -141,7 +150,24 @@ function App() {
     pendingCubeRef.current = null;
   }
 
-  // Load a solved cube whenever the selected size changes
+  // Keep solverMethod valid when cubeSize changes
+  useEffect(() => {
+    const supported = getSupportedSolvers(cubeSize);
+    if (!supported.includes(solverMethod)) {
+      setSolverMethod(getDefaultSolver(cubeSize));
+    }
+  }, [cubeSize, solverMethod]);
+
+  // Clamp scrambleLength to 4 when entering 3x3 Learn mode (BFS/DFS)
+  useEffect(() => {
+    if (is3x3LearnMode && scrambleLength > 4) {
+      setScrambleLength(3);
+    } else if (!is3x3LearnMode && scrambleLength > maxScramble) {
+      setScrambleLength(maxScramble);
+    }
+  }, [is3x3LearnMode, maxScramble, scrambleLength]);
+
+  // Load solved cube when cubeSize changes
   useEffect(() => {
     const reqId = ++requestIdRef.current;
     setMoveHistory([]);
@@ -152,7 +178,6 @@ function App() {
     if (cubeSize !== 2) {
       setShowColorPicker(false);
     }
-    setScrambleLength((prev) => Math.min(prev, SCRAMBLE_LIMITS[cubeSize] || 20));
 
     createCube(cubeSize)
       .then((data) => {
@@ -163,17 +188,13 @@ function App() {
       .catch(() => {
         if (requestIdRef.current === reqId) {
           setCubeState(null);
-          setErrorText("Local backend server is not running (start with: py -m backend.app).");
+          setErrorText("Backend server offline. Start with: py -m backend.app");
         }
       });
   }, [cubeSize]);
 
-  // Apply the first `step` solution moves onto the starting cube
   async function jumpToStep(step, animateSingleMove = null) {
-    if (!solveStartCube || !solveResult) {
-      return;
-    }
-
+    if (!solveStartCube || !solveResult) return;
     const clamped = Math.max(0, Math.min(step, solveResult.moves.length));
     if (clamped === 0) {
       pendingCubeRef.current = null;
@@ -184,10 +205,7 @@ function App() {
     }
 
     try {
-      const data = await applyCubeMoves(
-        solveStartCube,
-        solveResult.moves.slice(0, clamped)
-      );
+      const data = await applyCubeMoves(solveStartCube, solveResult.moves.slice(0, clamped));
       setCurrentStep(clamped);
       if (animateSingleMove) {
         animateMoveToState(animateSingleMove, data.cube);
@@ -202,36 +220,25 @@ function App() {
     }
   }
 
-  // Advance playback automatically while Play is active
   useEffect(() => {
-    if (!isPlaying || !solveResult || !solveStartCube) {
-      return;
-    }
-
+    if (!isPlaying || !solveResult || !solveStartCube) return;
     if (currentStep >= solveResult.moves.length) {
       setIsPlaying(false);
       return;
     }
-
     const timer = setTimeout(() => {
-      const nextMove = solveResult.moves[currentStep];
-      jumpToStep(currentStep + 1, nextMove);
+      jumpToStep(currentStep + 1, solveResult.moves[currentStep]);
     }, playbackSpeed);
-
     return () => clearTimeout(timer);
   }, [isPlaying, currentStep, solveResult, solveStartCube, playbackSpeed]);
 
   async function handleTogglePlay() {
-    if (isBusy || !solveResult || solveResult.moves.length === 0) {
-      return;
-    }
-
+    if (isBusy || solutionMoves.length === 0) return;
     if (isPlaying) {
       setIsPlaying(false);
       return;
     }
-
-    if (currentStep >= solveResult.moves.length) {
+    if (currentStep >= solutionMoves.length) {
       await jumpToStep(0);
     }
     setIsPlaying(true);
@@ -240,43 +247,33 @@ function App() {
   function handlePrevStep() {
     if (isBusy || !solveResult || currentStep <= 0) return;
     setIsPlaying(false);
-    const undoneMove = solveResult.moves[currentStep - 1];
-    jumpToStep(currentStep - 1, getInverseMove(undoneMove));
+    jumpToStep(currentStep - 1, getInverseMove(solveResult.moves[currentStep - 1]));
   }
 
   function handleNextStep() {
     if (isBusy || !solveResult || currentStep >= solveResult.moves.length) return;
     setIsPlaying(false);
-    const nextMove = solveResult.moves[currentStep];
-    jumpToStep(currentStep + 1, nextMove);
+    jumpToStep(currentStep + 1, solveResult.moves[currentStep]);
   }
 
-  function handleSelectStep(stepNumber) {
-    if (isBusy) return;
-    setIsPlaying(false);
-    jumpToStep(stepNumber);
-  }
-
-  // Generate a new scramble of the chosen length
   async function handleScramble() {
     if (isLocked) return;
     const reqId = ++requestIdRef.current;
+    const targetLen = is3x3LearnMode ? Math.min(scrambleLength, 4) : scrambleLength;
     setIsBusy(true);
-    setBusyLabel(`Scrambling ${cubeSize}x${cubeSize} (${scrambleLength} moves)...`);
+    setBusyLabel(`Scrambling ${cubeSize}x${cubeSize} (${targetLen} moves)...`);
     setErrorText("");
     clearSolveState();
 
     try {
-      const data = await scrambleCube(cubeSize, scrambleLength);
+      const data = await scrambleCube(cubeSize, targetLen);
       if (requestIdRef.current !== reqId) return;
       setCubeState(data.cube);
       setMoveHistory(data.moves);
       setHistoryIndex(data.moves.length - 1);
       setGeneratedScrambleCount(data.moves.length);
     } catch (err) {
-      if (requestIdRef.current === reqId) {
-        setErrorText(err.message || "Could not scramble cube.");
-      }
+      if (requestIdRef.current === reqId) setErrorText(err.message || "Could not scramble cube.");
     } finally {
       if (requestIdRef.current === reqId) {
         setIsBusy(false);
@@ -285,7 +282,6 @@ function App() {
     }
   }
 
-  // Reset to a fresh solved cube
   async function handleReset() {
     if (isLocked) return;
     const reqId = ++requestIdRef.current;
@@ -299,13 +295,11 @@ function App() {
 
     try {
       const data = await createCube(cubeSize);
-      if (requestIdRef.current === reqId) {
-        setCubeState(data.cube);
-      }
+      if (requestIdRef.current === reqId) setCubeState(data.cube);
     } catch {
       if (requestIdRef.current === reqId) {
         setCubeState(null);
-        setErrorText("Local backend server is not running (start with: py -m backend.app).");
+        setErrorText("Backend server offline. Start with: py -m backend.app");
       }
     } finally {
       if (requestIdRef.current === reqId) {
@@ -315,7 +309,6 @@ function App() {
     }
   }
 
-  // Apply a hand-colored 2x2 cube update
   function handleHandColorChange(nextCube) {
     if (isLocked) return;
     setCubeState(nextCube);
@@ -326,42 +319,31 @@ function App() {
     setErrorText("");
   }
 
-  // Validate the current cube
   async function handleValidate() {
     if (isLocked || !cubeState) return;
     setErrorText("");
     setValidNotice("");
-
     try {
       const check = await validateCube(cubeState);
-      if (check.valid) {
-        setValidNotice(`Valid ${check.size}x${check.size} cube.`);
-      } else {
-        setErrorText(check.message || "Cube state is invalid.");
-      }
+      if (check.valid) setValidNotice(`Valid ${check.size}x${check.size} cube.`);
+      else setErrorText(check.message || "Cube state is invalid.");
     } catch (err) {
       setErrorText(err.message || "Could not validate cube.");
     }
   }
 
-  // Apply one manual move (from Controls buttons, keyboard, or Drag pad)
   async function handleTurnMove(move) {
     if (isLocked || !cubeState) return;
     setErrorText("");
     setValidNotice("");
-
     try {
       const baseCube = pendingCubeRef.current || cubeState;
       const data = await applyCubeMove(baseCube, move);
       const trimmed = historyIndex >= 0 ? moveHistory.slice(0, historyIndex + 1) : [];
       const nextHistory = [...trimmed, move];
-
       setMoveHistory(nextHistory);
       setHistoryIndex(nextHistory.length - 1);
-      if (generatedScrambleCount > trimmed.length) {
-        setGeneratedScrambleCount(trimmed.length);
-      }
-
+      if (generatedScrambleCount > trimmed.length) setGeneratedScrambleCount(trimmed.length);
       clearSolveState();
       animateMoveToState(move, data.cube);
     } catch (err) {
@@ -369,13 +351,10 @@ function App() {
     }
   }
 
-  // Doubly linked list Undo: apply inverse of current move and step pointer back
   async function handleUndoMove() {
     if (isLocked || !cubeState || historyIndex < 0) return;
-    const moveToUndo = moveHistory[historyIndex];
-    const inverse = getInverseMove(moveToUndo);
+    const inverse = getInverseMove(moveHistory[historyIndex]);
     setErrorText("");
-
     try {
       const baseCube = pendingCubeRef.current || cubeState;
       const data = await applyCubeMove(baseCube, inverse);
@@ -387,12 +366,10 @@ function App() {
     }
   }
 
-  // Doubly linked list Redo: re-apply next move and step pointer forward
   async function handleRedoMove() {
     if (isLocked || !cubeState || historyIndex >= moveHistory.length - 1) return;
     const nextMove = moveHistory[historyIndex + 1];
     setErrorText("");
-
     try {
       const baseCube = pendingCubeRef.current || cubeState;
       const data = await applyCubeMove(baseCube, nextMove);
@@ -404,19 +381,19 @@ function App() {
     }
   }
 
-  // Run the selected solver (BFS, DFS, or Reverse)
+  // Run only the selected solver — NEVER silently fall back to another solver
   async function handleSolve() {
     if (isLocked) return;
     if (!cubeState) {
-      setErrorText("Local backend server must be running to solve.");
+      setErrorText("Backend server must be running to solve.");
       return;
     }
 
     const reqId = ++requestIdRef.current;
+    const timeoutSec = solverMethod === "full_solve" ? 10.0 : 4.0;
+    const label = solverMethod === "full_solve" ? "Full Solve" : solverMethod.toUpperCase();
     setIsBusy(true);
-    setBusyLabel(
-      `Running ${solverMethod.toUpperCase()} (limit: ${INTERACTIVE_TIMEOUT_SEC}s / 200k states)...`
-    );
+    setBusyLabel(`Running ${label}...`);
     setIsPlaying(false);
     setLimitNotice("");
     setValidNotice("");
@@ -431,53 +408,31 @@ function App() {
         return;
       }
 
-      const initialResult = await solveCube(
-        startCube,
-        solverMethod,
-        activeHistoryMoves,
-        INTERACTIVE_TIMEOUT_SEC
-      );
+      const result = await solveCube(startCube, solverMethod, activeHistoryMoves, timeoutSec);
       if (requestIdRef.current !== reqId) return;
 
-      // Save the primary solver's events so fallback never wipes them
       if (solverMethod === "bfs") {
-        setBfsResult(initialResult);
-        setSearchEventStep(initialResult.events ? initialResult.events.length : 0);
+        setBfsResult(result);
+        setSearchEventStep(result.events ? result.events.length : 0);
         setActiveDsaTab("bfs");
-      } else if (solverMethod === "dfs") {
-        setDfsResult(initialResult);
+      } else if (solverMethod === "dfs" || solverMethod === "full_solve") {
+        setDfsResult(result);
         setActiveDsaTab("dfs");
       } else {
-        setReverseResult(initialResult);
+        setReverseResult(result);
         setActiveDsaTab("reverse");
       }
 
-      let finalResult = initialResult;
-
-      // If BFS or DFS hits a limit, explain why and fall back to Reverse
-      if (solverMethod !== "reverse" && initialResult.status !== "solved") {
-        const reason = getLimitMessage(initialResult);
-        setLimitNotice(`${reason} Falling back to Reverse.`);
-        setBusyLabel("Search hit limit — running Reverse Stack fallback...");
-        const fallback = await solveCube(
-          startCube,
-          "reverse",
-          activeHistoryMoves,
-          INTERACTIVE_TIMEOUT_SEC
-        );
-        if (requestIdRef.current !== reqId) return;
-        setReverseResult(fallback);
-        finalResult = fallback;
+      if (result.status !== "solved") {
+        setLimitNotice(getLimitMessage(result));
       }
 
       setSolveStartCube(startCube);
       setCubeState(startCube);
-      setSolveResult(finalResult);
+      setSolveResult(result);
       setCurrentStep(0);
     } catch (err) {
-      if (requestIdRef.current === reqId) {
-        setErrorText(err.message || "Could not solve cube.");
-      }
+      if (requestIdRef.current === reqId) setErrorText(err.message || "Could not solve cube.");
     } finally {
       if (requestIdRef.current === reqId) {
         setIsBusy(false);
@@ -486,25 +441,18 @@ function App() {
     }
   }
 
-  // Run BFS, DFS, and Reverse on the same cube and show Compare Table + Bar Chart
   async function handleCompareAll() {
-    if (isLocked) return;
-    if (!cubeState) {
-      setErrorText("Local backend server must be running to compare solvers.");
-      return;
-    }
-
+    if (isLocked || !cubeState || cubeSize >= 4) return;
     const reqId = ++requestIdRef.current;
     setIsBusy(true);
-    setBusyLabel("Comparing BFS, DFS, and Reverse on this cube...");
+    setBusyLabel("Comparing supported solvers...");
     setErrorText("");
     setLimitNotice("");
 
     try {
       const startCube = solveStartCube || cubeState;
-      const report = await compareCube(startCube, activeHistoryMoves, INTERACTIVE_TIMEOUT_SEC);
+      const report = await compareCube(startCube, activeHistoryMoves, 4.0);
       if (requestIdRef.current !== reqId) return;
-
       setComparisonResult(report);
       if (report.results) {
         if (report.results.bfs) {
@@ -515,10 +463,9 @@ function App() {
         if (report.results.reverse) setReverseResult(report.results.reverse);
       }
       setActiveDsaTab("compare");
+      setMobileView("data");
     } catch (err) {
-      if (requestIdRef.current === reqId) {
-        setErrorText(err.message || "Could not compare solvers.");
-      }
+      if (requestIdRef.current === reqId) setErrorText(err.message || "Could not compare solvers.");
     } finally {
       if (requestIdRef.current === reqId) {
         setIsBusy(false);
@@ -527,28 +474,55 @@ function App() {
     }
   }
 
+  const showCubeOnMobile = mobileView === "cube";
+  const showGraphOnMobile = mobileView === "graph" || mobileView === "data";
+
   return (
     <div className="app-shell">
-      {/* Top bar with app name and cube size picker */}
+      {/* Top Header (Space Indigo) */}
       <header className="app-header">
         <div className="header-brand">
           <h1>CubeMaster</h1>
-          <p>2x2 to 5x5 Rubik&apos;s Cube &amp; DSA Visualizer</p>
+          <p>Rubik&apos;s Cube &amp; DSA Visualizer</p>
         </div>
         <div className="header-controls">
           <Picker size={cubeSize} onChange={setCubeSize} disabled={isLocked} />
         </div>
       </header>
 
-      {/* Middle area: 3D cube on the left, controls and results on the right */}
+      {/* Mobile / Tablet View Switcher (< 1024px) */}
+      <nav className="mobile-view-tabs" aria-label="Workspace sections">
+        <button
+          type="button"
+          className={mobileView === "cube" ? "mobile-tab-btn active" : "mobile-tab-btn"}
+          onClick={() => setMobileView("cube")}
+        >
+          Cube
+        </button>
+        <button
+          type="button"
+          className={mobileView === "graph" ? "mobile-tab-btn active" : "mobile-tab-btn"}
+          onClick={() => setMobileView("graph")}
+        >
+          Graph
+        </button>
+        <button
+          type="button"
+          className={mobileView === "data" ? "mobile-tab-btn active" : "mobile-tab-btn"}
+          onClick={() => setMobileView("data")}
+        >
+          Data
+        </button>
+      </nav>
+
+      {/* Main Split Workspace: Left 35% Cube & Controls | Right 65% Search & Data */}
       <main className="app-main">
-        <section className="cube-stage">
-          <div className="stage-header">
-            <h2>3D Cube View ({cubeSize}x{cubeSize})</h2>
+        <section className={showCubeOnMobile ? "cube-pane" : "cube-pane mobile-hidden"}>
+          <div className="pane-header">
+            <h2>{cubeSize}x{cubeSize} Cube</h2>
             <div className="move-counter-bar" aria-label="Move counts">
               <span>Scramble: <strong>{generatedScrambleCount}</strong></span>
               <span>Manual: <strong>{manualMoveCount}</strong></span>
-              <span>Total: <strong>{activeHistoryMoves.length}</strong></span>
             </div>
           </div>
 
@@ -558,50 +532,51 @@ function App() {
               size={cubeSize}
               activeMove={activeMove}
               disabled={isLocked}
-              turnDurationMs={Math.min(260, Math.max(120, Math.floor(playbackSpeed * 0.65)))}
+              turnDurationMs={Math.min(240, Math.max(110, Math.floor(playbackSpeed * 0.6)))}
               onMoveDone={handleMoveAnimationDone}
               onTurnMove={handleTurnMove}
             />
           </div>
+          <p className="hint-line">Drag sticker to turn | Drag background to orbit</p>
 
-          <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", textAlign: "center" }}>
-            Drag any sticker on the cube to turn that face or slice · Drag background to rotate camera
-          </p>
-        </section>
-
-        <aside className="side-panel">
-          <section className="panel-card">
-            <h2>Controls</h2>
+          <div className="controls-stack">
             <SolverPicker
               method={solverMethod}
+              size={cubeSize}
               onChange={setSolverMethod}
               disabled={isLocked}
             />
 
-            {/* Scramble length presets so BFS/DFS can be tested live on shallow scrambles */}
+            {cubeSize >= 4 && (
+              <div className="mode-note">
+                {cubeSize}x{cubeSize} supports Reverse only (unwinds scramble &amp; manual stack).
+              </div>
+            )}
+            {is3x3LearnMode && (
+              <div className="mode-note">
+                3x3 Learn mode: plain {solverMethod.toUpperCase()} limited to scrambles of 1-4 moves.
+              </div>
+            )}
+
             <div className="scramble-presets" role="group" aria-label="Scramble length">
-              <span className="speed-label">Scramble Moves:</span>
-              {scramblePresets.map((len) => {
-                const isActive = scrambleLength === len;
-                const label = len === maxScramble ? `Max (${len})` : String(len);
-                return (
-                  <button
-                    key={len}
-                    type="button"
-                    className={isActive ? "speed-btn active" : "speed-btn"}
-                    disabled={isLocked}
-                    onClick={() => setScrambleLength(len)}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
+              <span className="speed-label">Scramble:</span>
+              {scramblePresets.map((len) => (
+                <button
+                  key={len}
+                  type="button"
+                  className={scrambleLength === len ? "speed-btn active" : "speed-btn"}
+                  disabled={isLocked}
+                  onClick={() => setScrambleLength(len)}
+                >
+                  {len === maxScramble && !is3x3LearnMode ? `Max (${len})` : String(len)}
+                </button>
+              ))}
             </div>
 
             <div className="btn-row">
               <button
                 type="button"
-                className="action-btn primary"
+                className="action-btn secondary"
                 disabled={isLocked}
                 onClick={handleScramble}
               >
@@ -629,10 +604,10 @@ function App() {
               <button
                 type="button"
                 className="action-btn"
-                disabled={isLocked}
+                disabled={isLocked || cubeSize >= 4}
                 onClick={handleCompareAll}
               >
-                Compare All
+                Compare
               </button>
               <button
                 type="button"
@@ -640,57 +615,46 @@ function App() {
                 disabled={isLocked}
                 onClick={() => setShowManualPad((prev) => !prev)}
               >
-                {showManualPad ? "Hide Move Pad" : "Move Buttons"}
+                {showManualPad ? "Hide Moves" : "Moves"}
               </button>
               {cubeSize === 2 && (
                 <button
                   type="button"
                   className="action-btn"
                   disabled={isLocked}
-                  onClick={() => setShowColorPicker(!showColorPicker)}
+                  onClick={() => setShowColorPicker((prev) => !prev)}
                 >
                   {showColorPicker ? "Hide Paint" : "Paint 2x2"}
                 </button>
               )}
+              <button
+                type="button"
+                className="action-btn"
+                onClick={() => setShowHelp((prev) => !prev)}
+              >
+                {showHelp ? "Hide Help" : "Help"}
+              </button>
             </div>
 
-            <Loader
-              visible={isBusy}
-              label={busyLabel || "Working..."}
-              detail="Controls are locked while the solver runs."
-            />
-
+            <Loader visible={isBusy} label={busyLabel || "Working..."} />
             {errorText && <p className="error-text">{errorText}</p>}
             {limitNotice && <p className="limit-banner">{limitNotice}</p>}
-            {!limitNotice && solveResult && solveResult.status !== "solved" && (
-              <p className="limit-banner">{getLimitMessage(solveResult)}</p>
-            )}
             {activeHistoryMoves.length > 0 && (
               <p className="scramble-text">
                 Moves ({activeHistoryMoves.length}): {activeHistoryMoves.join(" ")}
               </p>
             )}
-          </section>
 
-          {showManualPad && (
-            <section className="panel-card">
-              <h2>Manual Moves</h2>
-              <Controls
-                size={cubeSize}
-                disabled={isLocked}
-                onMove={handleTurnMove}
-              />
-            </section>
-          )}
+            {showManualPad && (
+              <div className="panel-card">
+                <Controls size={cubeSize} disabled={isLocked} onMove={handleTurnMove} />
+              </div>
+            )}
 
-          {cubeSize === 2 && showColorPicker && (
-            <section className="panel-card">
-              <h2>Hand-Color 2x2</h2>
-              <ColorPicker
-                cubeState={cubeState}
-                onChangeCube={handleHandColorChange}
-              />
-              <div className="btn-row">
+            {cubeSize === 2 && showColorPicker && (
+              <div className="panel-card">
+                <h2>Hand-Color 2x2</h2>
+                <ColorPicker cubeState={cubeState} onChangeCube={handleHandColorChange} />
                 <button
                   type="button"
                   className="action-btn"
@@ -699,221 +663,229 @@ function App() {
                 >
                   Validate 2x2
                 </button>
+                {validNotice && <p className="valid-text">{validNotice}</p>}
               </div>
-              {validNotice && <p className="valid-text">{validNotice}</p>}
-            </section>
-          )}
+            )}
 
-          <section className="panel-card">
-            <h2>Solution Moves</h2>
-            <Player
-              moves={solveResult ? solveResult.moves : []}
-              currentStep={currentStep}
-              status={solveResult ? solveResult.status : ""}
-              method={solveResult ? solveResult.method : ""}
-              isPlaying={isPlaying}
-              speed={playbackSpeed}
-              onChangeSpeed={setPlaybackSpeed}
-              onTogglePlay={handleTogglePlay}
-              onPrevStep={handlePrevStep}
-              onNextStep={handleNextStep}
-              onSelectStep={handleSelectStep}
-            />
-          </section>
+            {showHelp && (
+              <div className="panel-card">
+                <Help defaultOpen={true} />
+              </div>
+            )}
+          </div>
+        </section>
 
-          <section className="panel-card">
-            <h2>Stats</h2>
-            <SolverStats result={solveResult} />
-          </section>
-
-          <section className="panel-card">
-            <Help defaultOpen={false} />
-          </section>
-        </aside>
-      </main>
-
-      {/* Prominent Data Structures Showcase Hub */}
-      <section className="panel-card dsa-hub">
-        <div className="stage-header">
-          <h2>Data Structures Showcase</h2>
-          <div className="dsa-tabs" role="tablist" aria-label="Data Structure Views">
-            {DSA_TABS.map((tab) => {
-              const isActive = activeDsaTab === tab.id;
-              return (
+        {/* Right 65% Panel: Search Graph & Matching Data Structure */}
+        <section className={showGraphOnMobile ? "graph-pane" : "graph-pane mobile-hidden"}>
+          <div className="right-top-bar">
+            <h2>Search &amp; Data Structures</h2>
+            <div className="dsa-tabs" role="tablist" aria-label="Data Structure Views">
+              {DSA_TABS.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   role="tab"
-                  aria-selected={isActive}
-                  className={isActive ? "dsa-tab-btn active" : "dsa-tab-btn"}
+                  aria-selected={activeDsaTab === tab.id}
+                  className={activeDsaTab === tab.id ? "dsa-tab-btn active" : "dsa-tab-btn"}
                   onClick={() => setActiveDsaTab(tab.id)}
                 >
                   {tab.label}
                 </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* BFS Tab: Event Stepper + Queue, Hash Table (Visited Set), and Search Tree */}
-        {activeDsaTab === "bfs" && (
-          <div className="dsa-tab-content">
-            {bfsResult && bfsResult.events && bfsResult.events.length > 0 && (
-              <div className="event-stepper">
-                <div className="event-stepper-head">
-                  <strong>BFS Step Replay</strong>
-                  <span className="player-summary" style={{ display: "inline-flex", gap: "8px", alignItems: "center" }}>
-                    {bfsResult.truncated && (
-                      <span
-                        style={{
-                          padding: "2px 7px",
-                          borderRadius: "999px",
-                          fontSize: "0.72rem",
-                          fontWeight: 600,
-                          color: "#fbbf24",
-                          border: "1px solid rgba(251, 191, 36, 0.55)",
-                          backgroundColor: "rgba(251, 191, 36, 0.12)",
-                        }}
-                      >
-                        Replay shortened
-                      </span>
-                    )}
-                    <span>
-                      Event {searchEventStep} / {bfsResult.events.length}
-                    </span>
-                  </span>
-                </div>
-                <div className="event-stepper-controls">
-                  <button
-                    type="button"
-                    className="speed-btn"
-                    disabled={searchEventStep <= 1}
-                    onClick={() => setSearchEventStep(1)}
-                  >
-                    Start
-                  </button>
-                  <button
-                    type="button"
-                    className="speed-btn"
-                    disabled={searchEventStep <= 1}
-                    onClick={() => setSearchEventStep(searchEventStep - 1)}
-                  >
-                    Prev
-                  </button>
-                  <input
-                    type="range"
-                    className="event-slider"
-                    aria-label="Search event step"
-                    min={1}
-                    max={bfsResult.events.length}
-                    value={searchEventStep}
-                    onChange={(e) => setSearchEventStep(Number(e.target.value))}
-                  />
-                  <button
-                    type="button"
-                    className="speed-btn"
-                    disabled={searchEventStep >= bfsResult.events.length}
-                    onClick={() => setSearchEventStep(searchEventStep + 1)}
-                  >
-                    Next
-                  </button>
-                  <button
-                    type="button"
-                    className="speed-btn"
-                    disabled={searchEventStep >= bfsResult.events.length}
-                    onClick={() => setSearchEventStep(bfsResult.events.length)}
-                  >
-                    End
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {bfsResult && bfsResult.method === "two_way_bfs" && (
-              <p className="scramble-text">
-                2x2 solved with Two-Way BFS in {bfsResult.seconds}s ({bfsResult.explored} states
-                explored across forward &amp; backward frontiers).
-              </p>
-            )}
-
-            <div className="dsa-section">
-              <div className="panel-card">
-                <h2>Queue View (FIFO)</h2>
-                <QueueView
-                  events={bfsResult ? bfsResult.events : []}
-                  eventCount={searchEventStep}
-                  method={bfsResult ? bfsResult.method : ""}
-                  truncated={Boolean(bfsResult && bfsResult.truncated)}
-                />
-              </div>
-              <div className="panel-card">
-                <h2>Visited Set (Hash Table)</h2>
-                <VisitedView
-                  events={bfsResult ? bfsResult.events : []}
-                  eventCount={searchEventStep}
-                  method={bfsResult ? bfsResult.method : ""}
-                  truncated={Boolean(bfsResult && bfsResult.truncated)}
-                />
-              </div>
-              <div className="panel-card">
-                <h2>Search Tree View</h2>
-                <TreeView
-                  events={bfsResult ? bfsResult.events : []}
-                  eventCount={searchEventStep}
-                  method={bfsResult ? bfsResult.method : ""}
-                  truncated={Boolean(bfsResult && bfsResult.truncated)}
-                />
-              </div>
+              ))}
             </div>
           </div>
-        )}
 
-        {/* DFS Tab: Backtracking Stack */}
-        {activeDsaTab === "dfs" && (
-          <div className="dsa-tab-content">
-            <DfsView
-              events={dfsResult ? dfsResult.events : []}
-              stepDelayMs={playbackSpeed}
-              truncated={Boolean(dfsResult && dfsResult.truncated)}
-            />
-          </div>
-        )}
+          <div className="right-body">
+            {/* Primary Visualization Area */}
+            <div
+              className={
+                mobileView === "data" ? "panel-card scrollable-card mobile-hidden" : "panel-card scrollable-card"
+              }
+            >
+              {activeDsaTab === "bfs" && (
+                <>
+                  {bfsResult && bfsResult.events && bfsResult.events.length > 0 && (
+                    <div className="event-stepper">
+                      <div className="event-stepper-head">
+                        <strong>BFS Step Replay</strong>
+                        <span className="player-summary">
+                          {bfsResult.truncated && (
+                            <span
+                              style={{
+                                padding: "2px 7px",
+                                borderRadius: "999px",
+                                fontSize: "0.72rem",
+                                fontWeight: 600,
+                                color: "#ffffff",
+                                backgroundColor: "var(--punch-red)",
+                              }}
+                            >
+                              Replay shortened
+                            </span>
+                          )}
+                          <span>Event {searchEventStep} / {bfsResult.events.length}</span>
+                        </span>
+                      </div>
+                      <div className="event-stepper-controls">
+                        <button type="button" className="speed-btn" disabled={searchEventStep <= 1} onClick={() => setSearchEventStep(1)}>Start</button>
+                        <button type="button" className="speed-btn" disabled={searchEventStep <= 1} onClick={() => setSearchEventStep(searchEventStep - 1)}>Prev</button>
+                        <input
+                          type="range"
+                          className="event-slider"
+                          aria-label="Search event step"
+                          min={1}
+                          max={bfsResult.events.length}
+                          value={searchEventStep}
+                          onChange={(e) => setSearchEventStep(Number(e.target.value))}
+                        />
+                        <button type="button" className="speed-btn" disabled={searchEventStep >= bfsResult.events.length} onClick={() => setSearchEventStep(searchEventStep + 1)}>Next</button>
+                        <button type="button" className="speed-btn" disabled={searchEventStep >= bfsResult.events.length} onClick={() => setSearchEventStep(bfsResult.events.length)}>End</button>
+                      </div>
+                    </div>
+                  )}
+                  <div className="dsa-section">
+                    <div className="panel-card">
+                      <h2>Search Tree</h2>
+                      <TreeView
+                        events={bfsResult ? bfsResult.events : []}
+                        eventCount={searchEventStep}
+                        method={bfsResult ? bfsResult.method : ""}
+                        truncated={Boolean(bfsResult && bfsResult.truncated)}
+                      />
+                    </div>
+                    <div className="panel-card">
+                      <h2>Queue (FIFO)</h2>
+                      <QueueView
+                        events={bfsResult ? bfsResult.events : []}
+                        eventCount={searchEventStep}
+                        method={bfsResult ? bfsResult.method : ""}
+                        truncated={Boolean(bfsResult && bfsResult.truncated)}
+                      />
+                    </div>
+                    <div className="panel-card">
+                      <h2>Hash Table (Visited)</h2>
+                      <VisitedView
+                        events={bfsResult ? bfsResult.events : []}
+                        eventCount={searchEventStep}
+                        method={bfsResult ? bfsResult.method : ""}
+                        truncated={Boolean(bfsResult && bfsResult.truncated)}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
-        {/* Reverse Tab: LIFO Stack */}
-        {activeDsaTab === "reverse" && (
-          <div className="dsa-tab-content">
-            <StackView
-              events={reverseResult ? reverseResult.events : []}
-              stepDelayMs={playbackSpeed}
-              truncated={Boolean(reverseResult && reverseResult.truncated)}
-            />
-          </div>
-        )}
+              {activeDsaTab === "dfs" && (
+                <DfsView
+                  events={dfsResult ? dfsResult.events : []}
+                  stepDelayMs={playbackSpeed}
+                  truncated={Boolean(dfsResult && dfsResult.truncated)}
+                />
+              )}
 
-        {/* Linked List Tab: Move History with Undo / Redo */}
-        {activeDsaTab === "history" && (
-          <div className="dsa-tab-content">
-            <History
-              moves={moveHistory}
-              currentIndex={historyIndex}
-              disabled={isLocked}
-              onUndo={handleUndoMove}
-              onRedo={handleRedoMove}
-              onClear={handleReset}
-            />
-          </div>
-        )}
+              {activeDsaTab === "reverse" && (
+                <StackView
+                  events={reverseResult ? reverseResult.events : []}
+                  stepDelayMs={playbackSpeed}
+                  truncated={Boolean(reverseResult && reverseResult.truncated)}
+                />
+              )}
 
-        {/* Compare Tab: Table & Bar Chart */}
-        {activeDsaTab === "compare" && (
-          <div className="dsa-tab-content">
-            <Compare
-              result={solveResult}
-              comparison={comparisonResult}
-            />
+              {activeDsaTab === "history" && (
+                <History
+                  moves={moveHistory}
+                  currentIndex={historyIndex}
+                  disabled={isLocked}
+                  onUndo={handleUndoMove}
+                  onRedo={handleRedoMove}
+                  onClear={handleReset}
+                />
+              )}
+
+              {activeDsaTab === "compare" && (
+                <Compare result={solveResult} comparison={comparisonResult} />
+              )}
+            </div>
+
+            {/* Compact Stats Strip below Graph (shown on Desktop and Mobile "Data" tab) */}
+            <div className={mobileView === "graph" ? "panel-card mobile-hidden" : "panel-card"}>
+              <h2>Solver Stats</h2>
+              <SolverStats result={solveResult} />
+            </div>
           </div>
-        )}
-      </section>
+        </section>
+      </main>
+
+      {/* Unified Bottom Timeline Bar */}
+      <footer className="timeline-bar" aria-label="Solution timeline">
+        <div className="timeline-controls">
+          <button
+            type="button"
+            className="speed-btn"
+            disabled={isBusy || currentStep <= 0 || solutionMoves.length === 0}
+            onClick={handlePrevStep}
+          >
+            Prev
+          </button>
+          <button
+            type="button"
+            className="action-btn primary"
+            style={{ flex: "0 0 auto", padding: "6px 14px" }}
+            disabled={isBusy || solutionMoves.length === 0}
+            onClick={handleTogglePlay}
+          >
+            {isPlaying ? "Pause" : currentStep >= solutionMoves.length && solutionMoves.length > 0 ? "Replay" : "Play"}
+          </button>
+          <button
+            type="button"
+            className="speed-btn"
+            disabled={isBusy || currentStep >= solutionMoves.length || solutionMoves.length === 0}
+            onClick={handleNextStep}
+          >
+            Next
+          </button>
+          <span className="speed-label">
+            Step {currentStep}/{solutionMoves.length}
+          </span>
+          {SPEED_OPTIONS.map((opt) => (
+            <button
+              key={opt.label}
+              type="button"
+              className={playbackSpeed === opt.ms ? "speed-btn active" : "speed-btn"}
+              onClick={() => setPlaybackSpeed(opt.ms)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="timeline-moves" aria-label="Solution move chips">
+          {solutionMoves.length === 0 ? (
+            <span className="dsa-key">Run a solver to populate the timeline.</span>
+          ) : (
+            solutionMoves.map((move, idx) => {
+              const stepNum = idx + 1;
+              let cls = "move-chip";
+              if (stepNum < currentStep) cls += " done";
+              else if (stepNum === currentStep) cls += " active";
+              return (
+                <button
+                  key={`${stepNum}-${move}`}
+                  type="button"
+                  className={cls}
+                  disabled={isBusy}
+                  onClick={() => {
+                    setIsPlaying(false);
+                    jumpToStep(stepNum);
+                  }}
+                >
+                  <small>{stepNum}.</small> {move}
+                </button>
+              );
+            })
+          )}
+        </div>
+      </footer>
     </div>
   );
 }

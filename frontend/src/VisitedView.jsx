@@ -7,8 +7,8 @@ function shortKey(key) {
 }
 
 const SIDE_STYLE = {
-  forward: { borderLeft: "3px solid #3b82f6", backgroundColor: "rgba(59, 130, 246, 0.12)" },
-  backward: { borderLeft: "3px solid #a855f7", backgroundColor: "rgba(168, 85, 247, 0.14)" },
+  forward: { borderLeft: "4px solid #2b2d42", backgroundColor: "#ffffff" },
+  backward: { borderLeft: "4px solid #8d99ae", backgroundColor: "#e4e9ed" },
 };
 
 const SHORTENED_BADGE_STYLE = {
@@ -16,9 +16,8 @@ const SHORTENED_BADGE_STYLE = {
   borderRadius: "999px",
   fontSize: "0.72rem",
   fontWeight: 600,
-  color: "#fbbf24",
-  border: "1px solid rgba(251, 191, 36, 0.55)",
-  backgroundColor: "rgba(251, 191, 36, 0.12)",
+  color: "#ffffff",
+  backgroundColor: "var(--punch-red)",
 };
 
 // Rebuild the visited hash table entries and skipped-duplicate count from BFS events
@@ -76,8 +75,8 @@ function VisitedView({ events = [], eventCount, method, truncated = false }) {
 
       {hasSides && (
         <div className="player-summary" style={{ fontSize: "0.74rem" }}>
-          <span style={{ color: "#60a5fa" }}>Blue: Forward</span>
-          <span style={{ color: "#c084fc" }}>Purple: Backward</span>
+          <span style={{ color: "#2b2d42", fontWeight: 700 }}>Indigo: Forward</span>
+          <span style={{ color: "#4a4f66", fontWeight: 700 }}>Lavender: Backward</span>
         </div>
       )}
 
