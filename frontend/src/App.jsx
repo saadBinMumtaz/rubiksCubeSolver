@@ -176,6 +176,7 @@ function App() {
   const pendingCubeRef = useRef(null);
   const moveSeqRef = useRef(0);
   const activeMoveChipRef = useRef(null);
+  const inFlightRef = useRef(false);
 
   const isLocked = isBusy || isPlaying;
   const is3x3LearnMode = cubeSize === 3 && (solverMethod === "bfs" || solverMethod === "dfs");
@@ -248,10 +249,13 @@ function App() {
       .then((data) => {
         if (requestIdRef.current === reqId) setCubeState(data.cube);
       })
-      .catch(() => {
+      .catch((err) => {
         if (requestIdRef.current === reqId) {
           setCubeState(null);
-          setErrorText("Backend server offline. Start with: py -m backend.app");
+          setErrorText(
+            (err && err.message) ||
+              "Cannot reach the CubeMaster backend. Start it with: py -m backend.app"
+          );
         }
       });
   }, [cubeSize]);
@@ -350,6 +354,39 @@ function App() {
     }
   }, [replayMode, solutionStep]);
 
+  // Global keyboard shortcuts: Space = play/pause, ArrowLeft/ArrowRight = step.
+  // Ignored whenever focus is inside a typing/form element.
+  useEffect(() => {
+    function handleKeyDown(e) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!solveResult || maxActiveStep === 0 || isBusy) return;
+
+      if (e.code === "Space" || e.key === " ") {
+        e.preventDefault();
+        handleTogglePlay();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handlePrevStep();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleNextStep();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  });
+
   // Single unified auto-play timer driving whichever replay mode is active
   useEffect(() => {
     if (!isPlaying || !solveResult || !solveStartCube) return;
@@ -434,7 +471,8 @@ function App() {
   }
 
   async function handleScramble() {
-    if (isLocked) return;
+    if (isLocked || inFlightRef.current) return;
+    inFlightRef.current = true;
     const reqId = ++requestIdRef.current;
     const targetLen = is3x3LearnMode ? Math.min(scrambleLength, 4) : scrambleLength;
     setIsBusy(true);
@@ -452,6 +490,7 @@ function App() {
     } catch (err) {
       if (requestIdRef.current === reqId) setErrorText(err.message || "Could not scramble cube.");
     } finally {
+      inFlightRef.current = false;
       if (requestIdRef.current === reqId) {
         setIsBusy(false);
         setBusyLabel("");
@@ -460,7 +499,8 @@ function App() {
   }
 
   async function handleReset() {
-    if (isLocked) return;
+    if (isLocked || inFlightRef.current) return;
+    inFlightRef.current = true;
     const reqId = ++requestIdRef.current;
     setIsBusy(true);
     setBusyLabel("Resetting cube...");
@@ -473,12 +513,16 @@ function App() {
     try {
       const data = await createCube(cubeSize);
       if (requestIdRef.current === reqId) setCubeState(data.cube);
-    } catch {
+    } catch (err) {
       if (requestIdRef.current === reqId) {
         setCubeState(null);
-        setErrorText("Backend server offline. Start with: py -m backend.app");
+        setErrorText(
+          (err && err.message) ||
+            "Cannot reach the CubeMaster backend. Start it with: py -m backend.app"
+        );
       }
     } finally {
+      inFlightRef.current = false;
       if (requestIdRef.current === reqId) {
         setIsBusy(false);
         setBusyLabel("");
@@ -559,12 +603,13 @@ function App() {
   }
 
   async function handleSolve() {
-    if (isLocked) return;
+    if (isLocked || inFlightRef.current) return;
     if (!cubeState) {
-      setErrorText("Backend server must be running to solve.");
+      setErrorText("Cannot reach the CubeMaster backend. Start it with: py -m backend.app");
       return;
     }
 
+    inFlightRef.current = true;
     const reqId = ++requestIdRef.current;
     const timeoutSec = solverMethod === "full_solve" ? 10.0 : 4.0;
     const label = solverMethod === "full_solve" ? "Full Solve" : solverMethod.toUpperCase();
@@ -602,6 +647,7 @@ function App() {
     } catch (err) {
       if (requestIdRef.current === reqId) setErrorText(err.message || "Could not solve cube.");
     } finally {
+      inFlightRef.current = false;
       if (requestIdRef.current === reqId) {
         setIsBusy(false);
         setBusyLabel("");
@@ -610,7 +656,8 @@ function App() {
   }
 
   async function handleCompareAll() {
-    if (isLocked || !cubeState || cubeSize >= 4) return;
+    if (isLocked || inFlightRef.current || !cubeState || cubeSize >= 4) return;
+    inFlightRef.current = true;
     const reqId = ++requestIdRef.current;
     setIsBusy(true);
     setBusyLabel("Comparing supported solvers...");
@@ -627,6 +674,7 @@ function App() {
     } catch (err) {
       if (requestIdRef.current === reqId) setErrorText(err.message || "Could not compare solvers.");
     } finally {
+      inFlightRef.current = false;
       if (requestIdRef.current === reqId) {
         setIsBusy(false);
         setBusyLabel("");
@@ -798,7 +846,7 @@ function App() {
                 className="action-btn"
                 onClick={() => setShowHelp((prev) => !prev)}
               >
-                {showHelp ? "Hide Help" : "Help"}
+                {showHelp ? "Hide Guide" : "How it works"}
               </button>
             </div>
 
@@ -835,7 +883,8 @@ function App() {
 
             {showHelp && (
               <div className="panel-card">
-                <Help defaultOpen={true} />
+                <h2>How it works</h2>
+                <Help />
               </div>
             )}
           </div>
@@ -954,6 +1003,14 @@ function App() {
                   >
                     Compare
                   </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className={bottomPanelTab === "how" ? "dsa-tab-btn active" : "dsa-tab-btn"}
+                    onClick={() => setBottomPanelTab("how")}
+                  >
+                    How it works
+                  </button>
                 </div>
               </div>
 
@@ -1012,6 +1069,8 @@ function App() {
               {bottomPanelTab === "compare" && (
                 <Compare result={solveResult} comparison={comparisonResult} />
               )}
+
+              {bottomPanelTab === "how" && <Help />}
             </div>
           </div>
         </section>

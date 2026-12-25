@@ -33,6 +33,15 @@
   padding: 0;
 }
 
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--punch-red);
+  outline-offset: 2px;
+}
+
 html,
 body,
 #root {

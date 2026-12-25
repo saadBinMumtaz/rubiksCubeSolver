@@ -1,80 +1,83 @@
 # CubeMaster
 
-A web app to scramble 2x2, 3x3, 4x4, and 5x5 Rubik's Cubes, view them in 3D, and solve them using BFS, DFS, or Reverse.
+An interactive 3D Rubik's Cube and Data Structures & Algorithms visualizer supporting 2x2, 3x3, 4x4, and 5x5 cubes. Built with a Flask backend and a React + Three.js + `@xyflow/react` frontend.
 
-## Stack
-- **Backend:** Python with Flask (`backend/`)
-- **Frontend:** React with Three.js (`frontend/`)
+## Screenshots
 
-## Cube Format
-- **Face order:** `U, R, F, D, L, B` (Up, Right, Front, Down, Left, Back)
-- **Colours:** `W` (White), `R` (Red), `G` (Green), `Y` (Yellow), `O` (Orange), `B` (Blue)
-- Each face is stored as an `N x N` 2D list of colour letters.
+### Desktop (1440px) — 3x3 Full Solve (Phase 1 + Phase 2)
+![CubeMaster Desktop Full Solve](docs/screenshots/desktop_fullsolve_1440.png)
 
-## Move Notation
-- Outer layers: `U, R, F, D, L, B` with `'` for counter-clockwise and `2` for half turns (e.g., `R`, `R'`, `R2`).
-- Inner layers (for 4x4 and 5x5): `2R`, `2U`, etc. for the second layer.
+### Desktop (1440px) — 3x3 BFS (Learn Mode)
+![CubeMaster Desktop BFS](docs/screenshots/desktop_bfs_1440.png)
 
-## Running Backend Checks
-From the project root:
+### Mobile (390px) — Top-Down Search Graph
+![CubeMaster Mobile Full Solve](docs/screenshots/mobile_fullsolve_390.png)
+
+## Architecture
+
+- **Backend (`backend/`):** Python + Flask REST API (`backend/app.py`).
+  - **Cube model & moves:** `cube.py`, `moves.py`, `state.py` (compact tuple representation with precomputed permutation tables for fast move application).
+  - **Custom DSA classes (used by the solvers):**
+    - `stack.py` — LIFO `Stack` (Reverse solver, DFS/IDA* path tracking).
+    - `queue.py` — FIFO `Queue` (BFS and Two-Way BFS frontiers, pruning table generation).
+    - `linkedList.py` — Doubly linked list `MoveHistory` (O(1) undo/redo).
+    - `hashTable.py` — Open-chaining `HashTable` for visited states (**note:** computes bucket indices using Python's built-in `hash()`).
+    - `tree.py` — `SearchTree` storing parent links and move edges.
+  - **Solvers:**
+    - `bfs.py` — Plain BFS (3x3 Learn mode, 1-4 moves) and Two-Way BFS (2x2, any scramble).
+    - `dfs.py` — Plain iterative-deepening DFS (3x3 Learn mode, 1-4 moves).
+    - `dfs2x2.py` — 2x2 IDA* with BFS-built pruning tables (`backend/cache/prune_2x2.pkl`).
+    - `kociemba.py` — Our own from-scratch 3x3 Two-Phase solver (Kociemba's method, no external solver library): Phase 1 reduces any 3x3 into the `G1` subgroup (`U, D, R2, L2, F2, B2`), and Phase 2 solves inside `G1`. Pruning tables are built once via BFS and cached in `backend/cache/prune_3x3.pkl`.
+    - `reverse.py` — LIFO Stack inverse solver (4x4 and 5x5, plus available on 2x2 and 3x3).
+- **Frontend (`frontend/`):** React + Vite + Three.js (`Cube3d.jsx`) + `@xyflow/react` (`SearchGraph.jsx`).
+  - One unified replay timeline drives the 3D cube, the interactive search graph (with real cube faces on every node via `cubeSim.js`), the matching data structure view (Queue, Hash Table, or Stack), and a one-line step explanation.
+  - Keyboard shortcuts: `Space` (play/pause), `ArrowLeft` / `ArrowRight` (step).
+
+## Running Locally
+
+### 1. Backend (Python 3.10+)
+```bash
+py -m pip install -r backend/requirements.txt
+py -m backend.buildCache   # pre-builds 2x2 and 3x3 pruning caches in backend/cache/
+py -m backend.app          # starts Flask API on http://127.0.0.1:5000
+```
+
+### 2. Frontend (Node.js 18+)
+```bash
+cd frontend
+npm install
+npm run dev                # starts Vite dev server on http://localhost:5173
+```
+
+### 3. Running Backend Checks
 ```bash
 py -m backend.cube
 py -m backend.moves
 py -m backend.stack
+py -m backend.queue
+py -m backend.hashTable
 py -m backend.linkedList
-py -m backend.check
-py -m backend.benchmark
+py -m backend.bfs
+py -m backend.dfs2x2
+py -m backend.kociemba
 ```
 
-## DSA Notes (2D Arrays, Stack, Linked List, and DFS)
+## Measured Benchmarks
 
-### 1. 2D Arrays (`backend/cube.py`, `backend/moves.py`)
-- Each of the 6 cube faces (`U, R, F, D, L, B`) is represented as an `N x N` 2D list of sticker colour letters, supporting `2x2`, `3x3`, `4x4`, and `5x5` cubes with the same code.
-- Rotating a face 90° clockwise maps `face[row][col]` to `newFace[col][n - 1 - row]` in `O(N^2)` time.
-- Outer turns rotate one face plus the 4 adjacent edge strips; inner slice turns (`2U`, `2R`, etc.) cycle only the matching inner ring of stickers.
+All solutions below were verified by applying the returned moves to the scrambled cube and confirming the solved state:
 
-### 2. Stack (`backend/stack.py`, `backend/reverse.py`)
-- A **LIFO (Last-In, First-Out)** data structure where `push`, `pop`, `peek`, `isEmpty`, and `getSize` all run in `O(1)` time using the end of a Python list as the top.
-- **Reverse Solver:** Pushes every scramble and manual move onto the stack, then pops them one by one and applies `getInverseMove(move)` (`R` <-> `R'`, `R2` <-> `R2`). This guarantees a solution for any scramble length in `O(m)` time and `O(m)` space (where `m` is the number of moves).
-
-### 3. Doubly Linked List (`backend/linkedList.py`)
-- `MoveHistory` stores each move in a `MoveNode` with both `prev` and `next` pointers, tracking `head`, `tail`, and `current`.
-- **Undo (`O(1)`):** Moves `current` backward to `current.prev` and returns `getInverseMove(undoneMove)` to revert the cube.
-- **Redo (`O(1)`):** Moves `current` forward to `current.next` and returns the move to re-apply.
-- Adding a new move after undoing unlinks any stale redo nodes after `current` so history stays consistent.
-
-### 4. DFS with Backtracking (`backend/dfs.py`)
-- Explores one move branch all the way down to `maxDepth` (`6` for 2x2, `4` for 3x3, `3` for 4x4/5x5) before backing up.
-- Uses `pathStack` to track the active move path and modifies a single `workCube` in place. On a dead end, it **backtracks** by popping the move from `pathStack` and applying `getInverseMove`, keeping memory usage `O(maxDepth)` instead of copying cubes at every node.
-- **Pruning (`isUselessMove`):** Skips turning the same layer and face twice in a row (e.g. `R` then `R'`) and skips duplicate commuting opposite-face orderings (`D` after `U`, `L` after `R`, `B` after `F`).
-- **Safety Limits:** Stops cleanly at `10` seconds or `200,000` explored states (`time_limit` / `state_limit`) so the app never freezes and can fall back to the Reverse solver.
-
-## Benchmark Results (`py -m backend.benchmark`)
-
-Reproducible comparison of **BFS**, **DFS**, and **Reverse** on identical seeded scrambles across all 4 cube sizes:
-
-| Cube | Scramble | Method | Status | Moves | Explored | Time (ms) |
+| Cube | Solver | Test Set | Solved | Avg Time | Worst Time | Longest Solution |
 | --- | --- | --- | --- | ---: | ---: | ---: |
-| 2x2 | 2 (`F B2`) | BFS | solved | 1 | 8 | 0.53 |
-| 2x2 | 2 (`F B2`) | DFS | solved | 1 | 98 | 4.74 |
-| 2x2 | 2 (`F B2`) | REVERSE | solved | 2 | 3 | 0.08 |
-| 2x2 | 3 (`R' D2 R2`) | BFS | solved | 3 | 1269 | 92.06 |
-| 2x2 | 3 (`R' D2 R2`) | DFS | solved | 3 | 1106 | 48.63 |
-| 2x2 | 3 (`R' D2 R2`) | REVERSE | solved | 3 | 4 | 0.07 |
-| 3x3 | 2 (`U2 D'`) | BFS | solved | 2 | 56 | 5.36 |
-| 3x3 | 2 (`U2 D'`) | DFS | solved | 2 | 41 | 1.91 |
-| 3x3 | 2 (`U2 D'`) | REVERSE | solved | 2 | 3 | 0.05 |
-| 3x3 | 3 (`L B L'`) | BFS | solved | 3 | 2679 | 350.33 |
-| 3x3 | 3 (`L B L'`) | DFS | solved | 3 | 2613 | 153.16 |
-| 3x3 | 3 (`L B L'`) | REVERSE | solved | 3 | 4 | 0.11 |
-| 4x4 | 2 (`2F' 2L'`) | BFS | solved | 2 | 935 | 149.02 |
-| 4x4 | 2 (`2F' 2L'`) | DFS | solved | 2 | 1008 | 65.82 |
-| 4x4 | 2 (`2F' 2L'`) | REVERSE | solved | 2 | 3 | 0.06 |
-| 5x5 | 2 (`2L' F`) | BFS | solved | 2 | 296 | 100.78 |
-| 5x5 | 2 (`2L' F`) | DFS | solved | 2 | 268 | 40.41 |
-| 5x5 | 2 (`2L' F`) | REVERSE | solved | 2 | 3 | 0.20 |
+| 2x2 | Two-Way BFS (`bfs.py`) | 100 random 20-move scrambles | 100 / 100 | 0.015s | 0.14s | 11 moves |
+| 2x2 | DFS / IDA* (`dfs2x2.py`) | 100 random 20-move scrambles | 100 / 100 | 0.002s | 0.02s | 11 moves |
+| 3x3 | Two-Phase Full Solve (`kociemba.py`) | 500 random 20-move scrambles + seed 2092 | 500 / 500 | 0.56s | 3.72s | 25 moves |
 
-### Key Takeaways
-- **Reverse (Stack)** always finishes in under **0.3 ms** and explores only `m + 1` states, scaling effortlessly to full 20-move and 40-move scrambles.
-- **BFS (Queue + Hash Table)** guarantees the shortest move count (notice `2x2` scramble `F B2` solved in **1 move** instead of 2), at the cost of higher memory and state expansion.
-- **DFS (Backtracking)** uses `O(maxDepth)` memory and avoids copying cube states, running faster than BFS on shallow 3-move scrambles while staying bounded by depth, time, and state limits.
+- **First-run cache generation (`py -m backend.buildCache`):** ~14s once (cached to `backend/cache/`; subsequent startups load tables in ~0.15s). `render.yaml` runs `python -m backend.buildCache` during build so user requests never wait for table generation.
+
+## Limitations
+
+- **3x3 Learn mode (plain BFS / DFS):** Capped at 1-4 move scrambles because unpruned 3x3 state-space search grows exponentially (~18^d).
+- **4x4 and 5x5 cubes:** Support **Reverse** only (unsupported solvers and Compare are disabled in the UI; the backend never silently falls back to another solver).
+- **Replay event budget:** To keep the browser responsive, search replay records at most 250 events (split evenly between Phase 1 and Phase 2 for Full Solve) and displays a **"Replay shortened"** badge when events were trimmed.
+- **Two-Phase optimality:** Full Solve finds short solutions (typically 18-25 moves), not guaranteed shortest-possible (God's number) solutions.
+- **HashTable hashing:** `backend/hashTable.py` implements its own bucket array and chaining, but relies on Python's built-in `hash()` to hash state keys.

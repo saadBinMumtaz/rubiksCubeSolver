@@ -1,26 +1,46 @@
 // Base URL of the Flask backend (can be changed with VITE_API_URL when deployed)
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
-// Shared helper to call the backend and return parsed JSON
-async function sendRequest(path, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: {
-      "Content-Type": "application/json",
-    },
-    ...options,
-  });
+// Shared helper to call the backend with timeout and clear offline/timeout messages
+async function sendRequest(path, options = {}, timeoutMs = 15000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data.error || `Request failed with status ${response.status}`);
+  try {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      headers: {
+        "Content-Type": "application/json",
+      },
+      ...options,
+      signal: controller.signal,
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || `Backend returned status ${response.status}.`);
+    }
+
+    return data;
+  } catch (err) {
+    if (err && err.name === "AbortError") {
+      throw new Error(
+        "Request timed out waiting for the backend solver. Try a shorter scramble or retry."
+      );
+    }
+    if (err instanceof TypeError || (err && /failed to fetch|networkerror/i.test(err.message))) {
+      throw new Error(
+        `Cannot reach the CubeMaster backend at ${API_BASE_URL}. Start it with: py -m backend.app`
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-
-  return data;
 }
 
 // Check if the Flask server is running
 export function checkHealth() {
-  return sendRequest("/health", { method: "GET" });
+  return sendRequest("/health", { method: "GET" }, 5000);
 }
 
 // Ask the backend for a solved cube of the given size
@@ -56,20 +76,30 @@ export function scrambleCube(size = 3, length) {
   });
 }
 
-// Ask the backend to solve the cube with "bfs", "dfs", or "reverse"
+// Ask the backend to solve the cube with "bfs", "dfs", "full_solve", or "reverse"
 export function solveCube(cube, method = "bfs", historyMoves = [], maxSeconds = 4.0) {
-  return sendRequest("/cube/solve", {
-    method: "POST",
-    body: JSON.stringify({ cube, method, historyMoves, maxSeconds }),
-  });
+  const timeoutMs = Math.max(15000, Math.round((maxSeconds + 8) * 1000));
+  return sendRequest(
+    "/cube/solve",
+    {
+      method: "POST",
+      body: JSON.stringify({ cube, method, historyMoves, maxSeconds }),
+    },
+    timeoutMs
+  );
 }
 
-// Ask the backend to compare BFS, DFS, and Reverse on the same cube
+// Ask the backend to compare supported solvers on the same cube
 export function compareCube(cube, historyMoves = [], maxSeconds = 4.0) {
-  return sendRequest("/cube/compare", {
-    method: "POST",
-    body: JSON.stringify({ cube, historyMoves, maxSeconds }),
-  });
+  const timeoutMs = Math.max(20000, Math.round((maxSeconds * 3 + 10) * 1000));
+  return sendRequest(
+    "/cube/compare",
+    {
+      method: "POST",
+      body: JSON.stringify({ cube, historyMoves, maxSeconds }),
+    },
+    timeoutMs
+  );
 }
 
 // Ask the backend to check color counts (and 2x2 corner pieces and twist)

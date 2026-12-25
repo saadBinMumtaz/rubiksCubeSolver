@@ -128,6 +128,7 @@ function CubeFlowNode({ data }) {
 
   let bg = "#ffffff";
   let border = "#8d99ae";
+  let borderStyle = "solid";
   let text = "#2b2d42";
   let opacity = 1;
 
@@ -136,10 +137,11 @@ function CubeFlowNode({ data }) {
     border = "#2b2d42";
     text = "#ffffff";
   } else if (data.isBacktracked) {
-    bg = "#8d99ae";
+    bg = "#edf2f4";
     border = "#8d99ae";
-    text = "#ffffff";
-    opacity = 0.5;
+    borderStyle = "dashed";
+    text = "#2b2d42";
+    opacity = 0.86;
   } else if (data.onActivePath || data.onSolutionPath) {
     bg = "#ffffff";
     border = "#ef233c";
@@ -166,7 +168,7 @@ function CubeFlowNode({ data }) {
         minHeight: `${nodeH}px`,
         padding: isCompact ? "4px 6px" : "6px 8px",
         backgroundColor: bg,
-        border: `2px solid ${border}`,
+        border: `2px ${borderStyle} ${border}`,
         borderRadius: "6px",
         color: text,
         opacity,
@@ -509,7 +511,7 @@ function attachBacktracksBesideParents(
         position: { x: bx, y: by },
         data: {
           move: bt.move,
-          depthLabel: `pruned d=${bt.depth}`,
+          depthLabel: `undone d=${bt.depth}`,
           frontCells: btFront,
           path: bt.path,
           size,
@@ -536,7 +538,7 @@ function attachBacktracksBesideParents(
         id: moreId,
         type: "collapsedNode",
         position: { x: mx, y: parentRef.y + (isCompact ? 10 : 14) },
-        data: { label: `+${hidden} pruned`, isCompact },
+        data: { label: `+${hidden} undone`, isCompact },
       });
       flowEdges.push({
         id: `e-${prevSource}-${moreId}`,
@@ -605,7 +607,7 @@ function buildPathTreeFlow(
       type: "phaseHeader",
       position: { x: 0, y: curY },
       data: {
-        label: `Phase 1: Reduce to G1 (${p1Moves.length} moves)`,
+        label: `Phase 1: Reduce to G1 (${p1Moves.length} ${p1Moves.length === 1 ? "move" : "moves"})`,
         isActivePhase: activePhase === 1 && !isSolvedNow,
         isCompact,
       },
@@ -709,7 +711,7 @@ function buildPathTreeFlow(
       data: {
         label:
           p2Moves.length > 0
-            ? `Phase 2: Solve inside G1 (${p2Moves.length} moves)`
+            ? `Phase 2: Solve inside G1 (${p2Moves.length} ${p2Moves.length === 1 ? "move" : "moves"})`
             : "Phase 2: Solve inside G1 (pending G1)",
         isActivePhase: activePhase === 2,
         isCompact,
@@ -1134,7 +1136,7 @@ function SearchGraph({
   if (!events || events.length === 0) {
     return (
       <div className="graph-empty">
-        Run a solver to explore the interactive search graph (pan, zoom, fit-to-view, expand collapsed branches).
+        Scramble the cube and click Solve to inspect the search graph. Use Space to play/pause and Left/Right arrows to step.
       </div>
     );
   }
