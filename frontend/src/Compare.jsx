@@ -71,6 +71,7 @@ function getComparisonRows(comparison) {
   if (comparison.results && typeof comparison.results === "object") {
     return Object.values(comparison.results).map((res) => ({
       method: res.method,
+      label: res.label || (res.method === "two_way_bfs" ? "Two-way BFS" : undefined),
       status: res.status,
       moveCount: Array.isArray(res.moves) ? res.moves.length : 0,
       explored: res.explored,
@@ -133,7 +134,7 @@ export function CompareTable({ rows = [] }) {
           {rows.map((row) => (
             <tr key={row.method}>
               <td style={{ ...tdStyle, fontWeight: 700 }}>
-                {(row.method || "-").toUpperCase()}
+                {getRowLabel(row)}
               </td>
               <td style={{ ...tdStyle, color: getStatusColor(row.status), fontWeight: 600 }}>
                 {formatStatus(row.status)}
@@ -153,6 +154,13 @@ export function CompareTable({ rows = [] }) {
   );
 }
 
+function getRowLabel(item) {
+  if (!item) return "-";
+  if (item.label) return item.label;
+  if (item.method === "two_way_bfs") return "Two-way BFS";
+  return (item.method || "-").toUpperCase();
+}
+
 export function SolverStats({ result = null }) {
   if (!result) {
     return <p>Run any solver to see states explored, time taken, and solution length.</p>;
@@ -166,7 +174,7 @@ export function SolverStats({ result = null }) {
     <div style={gridStyle} aria-label="Solver statistics">
       <div style={statCardStyle}>
         <span style={labelStyle}>Method</span>
-        <span style={valueStyle}>{(result.method || "-").toUpperCase()}</span>
+        <span style={valueStyle}>{getRowLabel(result)}</span>
       </div>
 
       <div style={statCardStyle}>
@@ -201,6 +209,7 @@ export function SolverStats({ result = null }) {
 
 const METHOD_COLORS = {
   bfs: "var(--accent-blue)",
+  two_way_bfs: "var(--accent-blue)",
   dfs: "var(--cube-orange)",
   reverse: "var(--cube-green)",
 };
@@ -307,7 +316,7 @@ export function CompareBarChart({ rows = [] }) {
                 }}
               >
                 <span style={{ fontWeight: 700, color: "var(--text-main)" }}>
-                  {(row.method || "-").toUpperCase()}
+                  {getRowLabel(row)}
                 </span>
                 <span style={{ color: "var(--text-muted)" }}>
                   {formatMetricValue(row, metric)}

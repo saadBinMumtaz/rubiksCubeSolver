@@ -133,7 +133,17 @@ const smallBtnStyle = {
   cursor: "pointer",
 };
 
-function StackView({ events = [], stepIndex = null, stepDelayMs = 600 }) {
+const shortenedBadgeStyle = {
+  padding: "2px 7px",
+  borderRadius: "999px",
+  fontSize: "0.72rem",
+  fontWeight: 600,
+  color: "#fbbf24",
+  border: "1px solid rgba(251, 191, 36, 0.55)",
+  backgroundColor: "rgba(251, 191, 36, 0.12)",
+};
+
+function StackView({ events = [], stepIndex = null, stepDelayMs = 600, truncated = false }) {
   const [localIndex, setLocalIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
 
@@ -196,7 +206,10 @@ function StackView({ events = [], stepIndex = null, stepDelayMs = 600 }) {
         <span>
           Step {safeIndex + 1} / {events.length}
         </span>
-        <span>Size: {stackItems.length}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+          {truncated && <span style={shortenedBadgeStyle}>Replay shortened</span>}
+          <span>Size: {stackItems.length}</span>
+        </span>
       </div>
 
       <div style={progressTrackStyle} aria-hidden="true">

@@ -762,8 +762,25 @@ function App() {
               <div className="event-stepper">
                 <div className="event-stepper-head">
                   <strong>BFS Step Replay</strong>
-                  <span className="player-summary">
-                    Event {searchEventStep} / {bfsResult.events.length}
+                  <span className="player-summary" style={{ display: "inline-flex", gap: "8px", alignItems: "center" }}>
+                    {bfsResult.truncated && (
+                      <span
+                        style={{
+                          padding: "2px 7px",
+                          borderRadius: "999px",
+                          fontSize: "0.72rem",
+                          fontWeight: 600,
+                          color: "#fbbf24",
+                          border: "1px solid rgba(251, 191, 36, 0.55)",
+                          backgroundColor: "rgba(251, 191, 36, 0.12)",
+                        }}
+                      >
+                        Replay shortened
+                      </span>
+                    )}
+                    <span>
+                      Event {searchEventStep} / {bfsResult.events.length}
+                    </span>
                   </span>
                 </div>
                 <div className="event-stepper-controls">
@@ -826,6 +843,7 @@ function App() {
                   events={bfsResult ? bfsResult.events : []}
                   eventCount={searchEventStep}
                   method={bfsResult ? bfsResult.method : ""}
+                  truncated={Boolean(bfsResult && bfsResult.truncated)}
                 />
               </div>
               <div className="panel-card">
@@ -834,6 +852,7 @@ function App() {
                   events={bfsResult ? bfsResult.events : []}
                   eventCount={searchEventStep}
                   method={bfsResult ? bfsResult.method : ""}
+                  truncated={Boolean(bfsResult && bfsResult.truncated)}
                 />
               </div>
               <div className="panel-card">
@@ -842,6 +861,7 @@ function App() {
                   events={bfsResult ? bfsResult.events : []}
                   eventCount={searchEventStep}
                   method={bfsResult ? bfsResult.method : ""}
+                  truncated={Boolean(bfsResult && bfsResult.truncated)}
                 />
               </div>
             </div>
@@ -854,6 +874,7 @@ function App() {
             <DfsView
               events={dfsResult ? dfsResult.events : []}
               stepDelayMs={playbackSpeed}
+              truncated={Boolean(dfsResult && dfsResult.truncated)}
             />
           </div>
         )}
@@ -864,6 +885,7 @@ function App() {
             <StackView
               events={reverseResult ? reverseResult.events : []}
               stepDelayMs={playbackSpeed}
+              truncated={Boolean(reverseResult && reverseResult.truncated)}
             />
           </div>
         )}

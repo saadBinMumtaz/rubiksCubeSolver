@@ -10,9 +10,21 @@ from backend.state import copyCube, isSolved
 MAX_RECORDED_EVENTS = 250
 
 
-def addReverseEvent(events, eventType, move, inverse, moveStack, maxEvents, forceKeep=False):
-    if len(events) >= maxEvents and (not forceKeep or maxEvents <= 0):
-        return
+def addReverseEvent(
+    events,
+    eventType,
+    move,
+    inverse,
+    moveStack,
+    maxEvents,
+    forceKeep=False,
+    truncatedRef=None,
+):
+    if len(events) >= maxEvents:
+        if truncatedRef is not None:
+            truncatedRef[0] = True
+        if not forceKeep or maxEvents <= 0:
+            return
 
     entry = {
         "step": len(events) if len(events) >= maxEvents else len(events) + 1,
@@ -44,14 +56,16 @@ def solveReverse(cube, historyMoves, maxEvents=MAX_RECORDED_EVENTS):
             "status": "solved",
             "method": "reverse",
             "alreadySolved": True,
+            "truncated": False,
         }
 
     # Push all moves from the scramble / history onto our custom Stack
     moveStack = Stack()
     events = []
+    truncated = [False]
     for move in historyMoves:
         moveStack.push(move)
-        addReverseEvent(events, "push", move, None, moveStack, maxEvents)
+        addReverseEvent(events, "push", move, None, moveStack, maxEvents, truncatedRef=truncated)
 
     solutionMoves = []
     explored = 1
@@ -71,6 +85,7 @@ def solveReverse(cube, historyMoves, maxEvents=MAX_RECORDED_EVENTS):
             moveStack,
             maxEvents,
             forceKeep=moveStack.isEmpty(),
+            truncatedRef=truncated,
         )
 
     elapsed = round(time.perf_counter() - startTime, 6)
@@ -84,6 +99,7 @@ def solveReverse(cube, historyMoves, maxEvents=MAX_RECORDED_EVENTS):
         "status": status,
         "method": "reverse",
         "alreadySolved": False,
+        "truncated": truncated[0],
     }
 
 
@@ -120,6 +136,7 @@ if __name__ == "__main__":
         assert events[len(scramble)]["move"] == scramble[-1]
         assert events[len(scramble)]["inverse"] == getInverseMove(scramble[-1])
         assert events[-1]["stack"] == []
+        assert result["truncated"] is False
 
     # Confirm event cap works when history exceeds maxEvents
     cubeCap, scrambleCap = scrambleCube(3, length=10, seed=9)
@@ -127,5 +144,6 @@ if __name__ == "__main__":
     assert capped["status"] == "solved"
     assert len(capped["events"]) == 8
     assert capped["events"][-1]["stack"] == []
+    assert capped["truncated"] is True
 
     print("Reverse solver checks OK")

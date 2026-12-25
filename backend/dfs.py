@@ -73,10 +73,14 @@ def addDfsEvent(
     inverse=None,
     reason=None,
     maxEvents=MAX_RECORDED_EVENTS,
+    truncatedRef=None,
 ):
     isFinalEvent = eventType in ("solved", "limit")
-    if len(events) >= maxEvents and (not isFinalEvent or maxEvents <= 0):
-        return
+    if len(events) >= maxEvents:
+        if truncatedRef is not None:
+            truncatedRef[0] = True
+        if not isFinalEvent or maxEvents <= 0:
+            return
 
     entry = {
         "step": len(events) if len(events) >= maxEvents else len(events) + 1,
@@ -121,6 +125,7 @@ def solveDfs(
             "status": "solved",
             "method": "dfs",
             "alreadySolved": True,
+            "truncated": False,
         }
 
     allowedMoves = getAllowedMoves(size)
@@ -142,6 +147,7 @@ def solveDfs(
 
     pathStack = Stack()
     events = []
+    truncated = [False]
     explored = [1]
     stopReason = [None]
 
@@ -154,7 +160,15 @@ def solveDfs(
         # Base case 1: current cube state is solved, pathStack holds the solution
         if isSolvedTuple(state, faceRanges, faceArea):
             lastMove = None if pathStack.isEmpty() else pathStack.peek()
-            addDfsEvent(events, "solved", lastMove, depth, pathStack, maxEvents=maxEvents)
+            addDfsEvent(
+                events,
+                "solved",
+                lastMove,
+                depth,
+                pathStack,
+                maxEvents=maxEvents,
+                truncatedRef=truncated,
+            )
             return True
 
         # Base case 2: reached current depth limit, stop going deeper on this branch
@@ -177,6 +191,7 @@ def solveDfs(
                     pathStack,
                     reason="state_limit",
                     maxEvents=maxEvents,
+                    truncatedRef=truncated,
                 )
                 return False
 
@@ -191,6 +206,7 @@ def solveDfs(
                         pathStack,
                         reason="time_limit",
                         maxEvents=maxEvents,
+                        truncatedRef=truncated,
                     )
                     return False
 
@@ -199,7 +215,17 @@ def solveDfs(
             pathStack.push(move)
             explored[0] += 1
             if len(events) < maxEvents:
-                addDfsEvent(events, "push", move, depth + 1, pathStack, maxEvents=maxEvents)
+                addDfsEvent(
+                    events,
+                    "push",
+                    move,
+                    depth + 1,
+                    pathStack,
+                    maxEvents=maxEvents,
+                    truncatedRef=truncated,
+                )
+            else:
+                truncated[0] = True
 
             if search(nextState, depth + 1, depthLimit):
                 return True
@@ -215,7 +241,10 @@ def solveDfs(
                     pathStack,
                     inverse=inverseMap[lastMove],
                     maxEvents=maxEvents,
+                    truncatedRef=truncated,
                 )
+            else:
+                truncated[0] = True
 
             if stopReason[0] is not None:
                 return False
@@ -249,6 +278,7 @@ def solveDfs(
         "status": status,
         "method": "dfs",
         "alreadySolved": False,
+        "truncated": truncated[0],
     }
 
 
@@ -313,10 +343,17 @@ if __name__ == "__main__":
     assert "backtrack" in eventTypes
     assert eventTypes[-1] == "solved"
 
-    # Check event recording cap keeps list bounded and preserves final event
+    # Check event recording cap keeps list bounded, sets truncated, and preserves final event
     cappedRes = solveDfs(cube3b, maxDepth=3, maxEvents=20)
     assert cappedRes["status"] == "solved"
     assert len(cappedRes["events"]) <= 20
     assert cappedRes["events"][-1]["type"] == "solved"
+    assert cappedRes["truncated"] is True
+
+    oneMove3 = createSolvedCube(3)
+    applyMoves(oneMove3, "U")
+    uncappedRes = solveDfs(oneMove3, maxDepth=1)
+    assert uncappedRes["status"] == "solved"
+    assert uncappedRes["truncated"] is False
 
     print("DFS pruning, limit, and event checks OK")

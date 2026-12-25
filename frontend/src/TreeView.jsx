@@ -3,6 +3,16 @@ const SVG_WIDTH = 520;
 const LEVEL_HEIGHT = 64;
 const TOP_PAD = 28;
 
+const SHORTENED_BADGE_STYLE = {
+  padding: "2px 7px",
+  borderRadius: "999px",
+  fontSize: "0.72rem",
+  fontWeight: 600,
+  color: "#fbbf24",
+  border: "1px solid rgba(251, 191, 36, 0.55)",
+  backgroundColor: "rgba(251, 191, 36, 0.12)",
+};
+
 // Rebuild tree nodes and parent-child links from recorded BFS / Two-Way BFS events
 function buildTreeSnapshot(events, limit) {
   const nodesByKey = {};
@@ -17,8 +27,9 @@ function buildTreeSnapshot(events, limit) {
         const node = {
           stateKey: ev.stateKey,
           parentKey: ev.parentKey,
-          move: ev.move || "START",
+          move: ev.move || (ev.side === "backward" ? "GOAL" : "START"),
           depth: ev.depth || 0,
+          side: ev.side || null,
         };
         nodesByKey[ev.stateKey] = node;
         orderedNodes.push(node);
@@ -29,7 +40,8 @@ function buildTreeSnapshot(events, limit) {
     }
   }
 
-  return { orderedNodes, nodesByKey, goalKey };
+  const hasSides = orderedNodes.some((n) => n.side === "forward" || n.side === "backward");
+  return { orderedNodes, nodesByKey, goalKey, hasSides };
 }
 
 // Walk backward from the goal node to collect the winning path keys and moves
@@ -94,7 +106,7 @@ function buildSvgLayout(orderedNodes, pathKeys) {
 }
 
 // Visualizes the BFS search tree as an SVG diagram with parent -> child edges
-function TreeView({ events = [], eventCount, method }) {
+function TreeView({ events = [], eventCount, method, truncated = false }) {
   const isBfsMethod = !method || method === "bfs" || method === "two_way_bfs";
   if (!isBfsMethod) {
     return <p>Run BFS to inspect the search tree.</p>;
@@ -104,7 +116,7 @@ function TreeView({ events = [], eventCount, method }) {
     return <p>Run BFS on a scrambled cube to see the search tree.</p>;
   }
 
-  const { orderedNodes, nodesByKey, goalKey } = buildTreeSnapshot(events, eventCount);
+  const { orderedNodes, nodesByKey, goalKey, hasSides } = buildTreeSnapshot(events, eventCount);
   const { pathKeys, pathMoves } = getSolutionPath(nodesByKey, goalKey);
   const { visibleNodes, positions, svgHeight } = buildSvgLayout(orderedNodes, pathKeys);
 
@@ -112,7 +124,11 @@ function TreeView({ events = [], eventCount, method }) {
     <div className="dsa-view">
       <div className="player-summary">
         <span>Nodes: {orderedNodes.length}</span>
-        <span>{goalKey ? `Path length: ${Math.max(0, pathMoves.length - 1)}` : "Root -> Leaves"}</span>
+        {truncated ? (
+          <span style={SHORTENED_BADGE_STYLE}>Replay shortened</span>
+        ) : (
+          <span>{goalKey ? `Path length: ${Math.max(0, pathMoves.length - 1)}` : "Root -> Leaves"}</span>
+        )}
       </div>
 
       {goalKey && (
@@ -145,6 +161,14 @@ function TreeView({ events = [], eventCount, method }) {
             const from = positions[node.parentKey];
             const to = positions[node.stateKey];
             const onPath = pathKeys.has(node.stateKey) && pathKeys.has(node.parentKey);
+            let edgeStroke = "#475569";
+            if (onPath) {
+              edgeStroke = "#22c55e";
+            } else if (node.side === "forward") {
+              edgeStroke = "#3b82f6";
+            } else if (node.side === "backward") {
+              edgeStroke = "#a855f7";
+            }
             return (
               <line
                 key={`edge-${node.stateKey}`}
@@ -152,9 +176,9 @@ function TreeView({ events = [], eventCount, method }) {
                 y1={from.y}
                 x2={to.x}
                 y2={to.y}
-                stroke={onPath ? "#22c55e" : "#475569"}
-                strokeWidth={onPath ? 2.6 : 1.4}
-                strokeOpacity={onPath ? 1 : 0.7}
+                stroke={edgeStroke}
+                strokeWidth={onPath ? 2.6 : 1.5}
+                strokeOpacity={onPath ? 1 : 0.78}
               />
             );
           })}
@@ -168,7 +192,10 @@ function TreeView({ events = [], eventCount, method }) {
 
             let fill = "#1e293b";
             let stroke = "#64748b";
-            if (isRoot) {
+            if (isRoot && node.side === "backward") {
+              fill = "#6b21a8";
+              stroke = "#c084fc";
+            } else if (isRoot) {
               fill = "#1d4ed8";
               stroke = "#60a5fa";
             } else if (isGoal) {
@@ -177,9 +204,21 @@ function TreeView({ events = [], eventCount, method }) {
             } else if (onPath) {
               fill = "#14532d";
               stroke = "#22c55e";
+            } else if (node.side === "forward") {
+              fill = "#1e3a5f";
+              stroke = "#3b82f6";
+            } else if (node.side === "backward") {
+              fill = "#3b1f5e";
+              stroke = "#a855f7";
             }
 
-            const label = isRoot ? "START" : isGoal ? `${node.move}*` : node.move;
+            const label = isRoot
+              ? node.side === "backward"
+                ? "GOAL"
+                : "START"
+              : isGoal
+                ? `${node.move}*`
+                : node.move;
 
             return (
               <g key={`node-${node.stateKey}`} transform={`translate(${pos.x}, ${pos.y})`}>
@@ -211,7 +250,10 @@ function TreeView({ events = [], eventCount, method }) {
       </div>
 
       <p style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
-        Blue: Start · Green: Winning path (* = Goal) · Showing up to {MAX_PER_LEVEL} nodes per depth
+        {hasSides
+          ? "Blue: Forward · Purple: Backward · Green: Solution path (* = Goal)"
+          : "Blue: Start · Green: Winning path (* = Goal)"}{" "}
+        · Showing up to {MAX_PER_LEVEL} nodes per depth
       </p>
     </div>
   );

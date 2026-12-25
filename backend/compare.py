@@ -1,9 +1,18 @@
-from backend.bfs import solveBfs
+from backend.bfs import solveBfs, solveTwoWayBfs
 from backend.cube import createSolvedCube, getCubeSize
 from backend.dfs import solveDfs
 from backend.moves import applyMoves
 from backend.reverse import solveReverse
 from backend.state import copyCube, isSolved
+
+
+# Display label for each solver method in comparison tables and charts
+def getSolverLabel(method):
+    if method == "two_way_bfs":
+        return "Two-way BFS"
+    if method == "reverse":
+        return "Reverse"
+    return method.upper()
 
 
 # Build a clean zero-move solved response when the cube is already solved
@@ -16,6 +25,7 @@ def buildAlreadySolvedResult(method):
         "status": "solved",
         "method": method,
         "alreadySolved": True,
+        "truncated": False,
     }
 
 
@@ -23,10 +33,12 @@ def buildAlreadySolvedResult(method):
 def buildSummaryRow(result):
     return {
         "method": result["method"],
+        "label": getSolverLabel(result["method"]),
         "status": result["status"],
         "moveCount": len(result["moves"]),
         "explored": result["explored"],
         "seconds": result["seconds"],
+        "truncated": bool(result.get("truncated", False)),
     }
 
 
@@ -41,10 +53,12 @@ def compareSolvers(
     size = getCubeSize(cube)
     movesHistory = list(historyMoves) if historyMoves is not None else []
 
+    bfsMethodName = "two_way_bfs" if size == 2 else "bfs"
+
     # Skip running searches when the cube is already in the solved state
     if isSolved(cube):
         results = {
-            "bfs": buildAlreadySolvedResult("bfs"),
+            "bfs": buildAlreadySolvedResult(bfsMethodName),
             "dfs": buildAlreadySolvedResult("dfs"),
             "reverse": buildAlreadySolvedResult("reverse"),
         }
@@ -60,7 +74,10 @@ def compareSolvers(
             ],
         }
 
-    bfsResult = solveBfs(copyCube(cube), maxSeconds=maxSeconds, maxStates=maxStates)
+    if size == 2:
+        bfsResult = solveTwoWayBfs(copyCube(cube), maxSeconds=maxSeconds, maxStates=maxStates)
+    else:
+        bfsResult = solveBfs(copyCube(cube), maxSeconds=maxSeconds, maxStates=maxStates)
     dfsResult = solveDfs(
         copyCube(cube),
         maxDepth=maxDepth,
@@ -100,17 +117,21 @@ if __name__ == "__main__":
     assert report3["size"] == 3
     assert set(report3["results"].keys()) == {"bfs", "dfs", "reverse"}
     assert len(report3["summary"]) == 3
+    assert report3["summary"][0]["label"] == "BFS"
 
     for method in ["bfs", "dfs", "reverse"]:
         assert report3["results"][method]["status"] == "solved"
 
-    # Compare all three solvers on a short 2x2 scramble
+    # Compare all three solvers on a 2x2 scramble (must use Two-way BFS for the BFS row)
     cube2 = createSolvedCube(2)
     scramble2 = ["F", "R'"]
     applyMoves(cube2, " ".join(scramble2))
 
     report2 = compareSolvers(cube2, historyMoves=scramble2, maxDepth=2)
     assert not report2["alreadySolved"]
+    assert report2["results"]["bfs"]["method"] == "two_way_bfs"
+    assert report2["summary"][0]["method"] == "two_way_bfs"
+    assert report2["summary"][0]["label"] == "Two-way BFS"
     for method in ["bfs", "dfs", "reverse"]:
         assert report2["results"][method]["status"] == "solved"
 
@@ -119,11 +140,14 @@ if __name__ == "__main__":
         solvedReport = compareSolvers(createSolvedCube(n), historyMoves=["R", "R'"])
         assert solvedReport["alreadySolved"] is True
         assert solvedReport["message"] == "Cube is already solved"
+        if n == 2:
+            assert solvedReport["summary"][0]["label"] == "Two-way BFS"
         for method in ["bfs", "dfs", "reverse"]:
             res = solvedReport["results"][method]
             assert res["status"] == "solved"
             assert res["moves"] == []
             assert res["explored"] == 1
             assert res["alreadySolved"] is True
+            assert res["truncated"] is False
 
     print("Compare solvers checks OK")

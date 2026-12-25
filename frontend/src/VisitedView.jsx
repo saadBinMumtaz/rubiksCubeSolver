@@ -6,6 +6,21 @@ function shortKey(key) {
   return key.length > 16 ? `${key.slice(0, 16)}...` : key;
 }
 
+const SIDE_STYLE = {
+  forward: { borderLeft: "3px solid #3b82f6", backgroundColor: "rgba(59, 130, 246, 0.12)" },
+  backward: { borderLeft: "3px solid #a855f7", backgroundColor: "rgba(168, 85, 247, 0.14)" },
+};
+
+const SHORTENED_BADGE_STYLE = {
+  padding: "2px 7px",
+  borderRadius: "999px",
+  fontSize: "0.72rem",
+  fontWeight: 600,
+  color: "#fbbf24",
+  border: "1px solid rgba(251, 191, 36, 0.55)",
+  backgroundColor: "rgba(251, 191, 36, 0.12)",
+};
+
 // Rebuild the visited hash table entries and skipped-duplicate count from BFS events
 function buildVisitedSnapshot(events, limit) {
   const seen = new Set();
@@ -20,8 +35,9 @@ function buildVisitedSnapshot(events, limit) {
         seen.add(ev.stateKey);
         entries.push({
           stateKey: ev.stateKey,
-          move: ev.move || "START",
+          move: ev.move || (ev.side === "backward" ? "GOAL" : "START"),
           depth: ev.depth,
+          side: ev.side || null,
         });
       }
     } else if (ev.type === "skip") {
@@ -30,11 +46,12 @@ function buildVisitedSnapshot(events, limit) {
   }
 
   const lastEvent = end > 0 ? events[end - 1] : null;
-  return { entries, skippedCount, lastEvent };
+  const hasSides = events.some((ev) => ev.side === "forward" || ev.side === "backward");
+  return { entries, skippedCount, lastEvent, hasSides };
 }
 
-// Visualizes the hash table visited set used by BFS
-function VisitedView({ events = [], eventCount, method }) {
+// Visualizes the hash table visited set used by BFS / Two-Way BFS
+function VisitedView({ events = [], eventCount, method, truncated = false }) {
   if (method && method !== "bfs" && method !== "two_way_bfs") {
     return <p>Run BFS to inspect the visited hash table.</p>;
   }
@@ -43,20 +60,32 @@ function VisitedView({ events = [], eventCount, method }) {
     return <p>Run BFS on a scrambled cube to see visited states.</p>;
   }
 
-  const { entries, skippedCount, lastEvent } = buildVisitedSnapshot(events, eventCount);
+  const { entries, skippedCount, lastEvent, hasSides } = buildVisitedSnapshot(events, eventCount);
   const recentEntries = entries.slice(-25).reverse();
 
   return (
     <div className="dsa-view">
       <div className="player-summary">
         <span>Stored: {entries.length}</span>
-        <span>Skipped duplicates: {skippedCount}</span>
+        {truncated ? (
+          <span style={SHORTENED_BADGE_STYLE}>Replay shortened</span>
+        ) : (
+          <span>Skipped duplicates: {skippedCount}</span>
+        )}
       </div>
 
+      {hasSides && (
+        <div className="player-summary" style={{ fontSize: "0.74rem" }}>
+          <span style={{ color: "#60a5fa" }}>Blue: Forward</span>
+          <span style={{ color: "#c084fc" }}>Purple: Backward</span>
+        </div>
+      )}
+
       {lastEvent && (
-        <div className="dsa-banner">
+        <div className="dsa-banner" style={lastEvent.side ? SIDE_STYLE[lastEvent.side] : undefined}>
           <span>
             {lastEvent.type === "skip" ? "SKIPPED (already seen)" : `LAST: ${lastEvent.type.toUpperCase()}`}
+            {lastEvent.side ? ` (${lastEvent.side === "forward" ? "FWD" : "BWD"})` : ""}
           </span>
           <span>{shortKey(lastEvent.stateKey)}</span>
         </div>
@@ -67,8 +96,10 @@ function VisitedView({ events = [], eventCount, method }) {
           <div
             key={item.stateKey}
             className={idx === 0 ? "dsa-item highlight" : "dsa-item"}
+            style={item.side ? SIDE_STYLE[item.side] : undefined}
           >
             <span>
+              {item.side ? `[${item.side === "forward" ? "FWD" : "BWD"}] ` : ""}
               {item.move} (d={item.depth})
             </span>
             <span className="dsa-key">{shortKey(item.stateKey)}</span>

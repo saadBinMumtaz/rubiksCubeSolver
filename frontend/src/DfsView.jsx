@@ -172,7 +172,17 @@ function formatEventSummary(ev) {
   return ev.type;
 }
 
-function DfsView({ events = [], stepIndex = null, stepDelayMs = 450 }) {
+const shortenedBadgeStyle = {
+  padding: "2px 7px",
+  borderRadius: "999px",
+  fontSize: "0.72rem",
+  fontWeight: 600,
+  color: "#fbbf24",
+  border: "1px solid rgba(251, 191, 36, 0.55)",
+  backgroundColor: "rgba(251, 191, 36, 0.12)",
+};
+
+function DfsView({ events = [], stepIndex = null, stepDelayMs = 450, truncated = false }) {
   const [localIndex, setLocalIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
 
@@ -253,8 +263,11 @@ function DfsView({ events = [], stepIndex = null, stepDelayMs = 450 }) {
         <span>
           Step {safeIndex + 1} / {events.length}
         </span>
-        <span>
-          Depth: {depth} | Backtracks: {backtrackCount}
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          {truncated && <span style={shortenedBadgeStyle}>Replay shortened</span>}
+          <span>
+            Depth: {depth} | Backtracks: {backtrackCount}
+          </span>
         </span>
       </div>
 

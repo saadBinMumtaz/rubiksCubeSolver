@@ -6,6 +6,21 @@ function shortKey(key) {
   return key.length > 14 ? `${key.slice(0, 14)}...` : key;
 }
 
+const SIDE_STYLE = {
+  forward: { borderLeft: "3px solid #3b82f6", backgroundColor: "rgba(59, 130, 246, 0.12)" },
+  backward: { borderLeft: "3px solid #a855f7", backgroundColor: "rgba(168, 85, 247, 0.14)" },
+};
+
+const SHORTENED_BADGE_STYLE = {
+  padding: "2px 7px",
+  borderRadius: "999px",
+  fontSize: "0.72rem",
+  fontWeight: 600,
+  color: "#fbbf24",
+  border: "1px solid rgba(251, 191, 36, 0.55)",
+  backgroundColor: "rgba(251, 191, 36, 0.12)",
+};
+
 // Rebuild the FIFO queue contents up to `limit` recorded BFS events
 function buildQueueSnapshot(events, limit) {
   const queue = [];
@@ -16,20 +31,23 @@ function buildQueueSnapshot(events, limit) {
     if (ev.type === "enqueue") {
       queue.push({
         stateKey: ev.stateKey,
-        move: ev.move || "START",
+        move: ev.move || (ev.side === "backward" ? "GOAL" : "START"),
         depth: ev.depth,
+        side: ev.side || null,
       });
     } else if (ev.type === "dequeue" && queue.length > 0) {
-      queue.shift();
+      const idx = ev.side ? queue.findIndex((item) => item.side === ev.side) : 0;
+      queue.splice(idx >= 0 ? idx : 0, 1);
     }
   }
 
   const lastEvent = end > 0 ? events[end - 1] : null;
-  return { queue, lastEvent };
+  const hasSides = events.some((ev) => ev.side === "forward" || ev.side === "backward");
+  return { queue, lastEvent, hasSides };
 }
 
-// Visualizes the FIFO queue used by BFS
-function QueueView({ events = [], eventCount, method }) {
+// Visualizes the FIFO queue used by BFS / Two-Way BFS
+function QueueView({ events = [], eventCount, method, truncated = false }) {
   if (method && method !== "bfs" && method !== "two_way_bfs") {
     return <p>Run BFS to inspect the FIFO queue.</p>;
   }
@@ -38,23 +56,35 @@ function QueueView({ events = [], eventCount, method }) {
     return <p>Run BFS on a scrambled cube to see the queue in action.</p>;
   }
 
-  const { queue, lastEvent } = buildQueueSnapshot(events, eventCount);
+  const { queue, lastEvent, hasSides } = buildQueueSnapshot(events, eventCount);
   const visibleItems = queue.slice(0, 25);
 
   return (
     <div className="dsa-view">
       <div className="player-summary">
         <span>In queue: {queue.length}</span>
-        <span>FIFO (Front -&gt; Back)</span>
+        {truncated ? (
+          <span style={SHORTENED_BADGE_STYLE}>Replay shortened</span>
+        ) : (
+          <span>FIFO (Front -&gt; Back)</span>
+        )}
       </div>
 
+      {hasSides && (
+        <div className="player-summary" style={{ fontSize: "0.74rem" }}>
+          <span style={{ color: "#60a5fa" }}>Blue: Forward</span>
+          <span style={{ color: "#c084fc" }}>Purple: Backward</span>
+        </div>
+      )}
+
       {lastEvent && (
-        <div className="dsa-banner">
+        <div className="dsa-banner" style={lastEvent.side ? SIDE_STYLE[lastEvent.side] : undefined}>
           <span>
             #{lastEvent.step} {lastEvent.type.toUpperCase()}
+            {lastEvent.side ? ` (${lastEvent.side === "forward" ? "FWD" : "BWD"})` : ""}
           </span>
           <span>
-            {lastEvent.move ? `move ${lastEvent.move}` : "root"} (d={lastEvent.depth})
+            {lastEvent.move ? `move ${lastEvent.move}` : lastEvent.side === "backward" ? "goal" : "root"} (d={lastEvent.depth})
           </span>
         </div>
       )}
@@ -67,9 +97,11 @@ function QueueView({ events = [], eventCount, method }) {
             <div
               key={`${idx}-${item.stateKey}`}
               className={idx === 0 ? "dsa-item highlight" : "dsa-item"}
+              style={item.side ? SIDE_STYLE[item.side] : undefined}
             >
               <span>
                 {idx === 0 ? "[FRONT] " : `#${idx + 1} `}
+                {item.side ? `[${item.side === "forward" ? "FWD" : "BWD"}] ` : ""}
                 {item.move} (d={item.depth})
               </span>
               <span className="dsa-key">{shortKey(item.stateKey)}</span>

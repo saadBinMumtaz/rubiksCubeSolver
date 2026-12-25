@@ -100,6 +100,8 @@ def expandTwoWayLevel(
     maxStates,
     moveTable,
     events=None,
+    side=None,
+    truncatedRef=None,
 ):
     levelCount = queue.getSize()
 
@@ -120,7 +122,11 @@ def expandTwoWayLevel(
                 currentNode.depth,
                 queue.getSize(),
                 ownVisited.getSize() + otherVisited.getSize(),
+                side=side,
+                truncatedRef=truncatedRef,
             )
+        elif events is not None and truncatedRef is not None:
+            truncatedRef[0] = True
 
         for move, applier in moveTable[currentNode.move]:
             if maxSeconds <= 0 or (explored & 255) == 0:
@@ -133,19 +139,24 @@ def expandTwoWayLevel(
             nextState = applier(currState)
 
             if ownVisited.contains(nextState):
-                if events is not None and len(events) < MAX_RECORDED_EVENTS:
-                    if currentKey is None:
-                        currentKey = tupleToStateKey(currState)
-                    addBfsEvent(
-                        events,
-                        "skip",
-                        tupleToStateKey(nextState),
-                        currentKey,
-                        move,
-                        currentNode.depth + 1,
-                        queue.getSize(),
-                        ownVisited.getSize() + otherVisited.getSize(),
-                    )
+                if events is not None:
+                    if len(events) < MAX_RECORDED_EVENTS:
+                        if currentKey is None:
+                            currentKey = tupleToStateKey(currState)
+                        addBfsEvent(
+                            events,
+                            "skip",
+                            tupleToStateKey(nextState),
+                            currentKey,
+                            move,
+                            currentNode.depth + 1,
+                            queue.getSize(),
+                            ownVisited.getSize() + otherVisited.getSize(),
+                            side=side,
+                            truncatedRef=truncatedRef,
+                        )
+                    elif truncatedRef is not None:
+                        truncatedRef[0] = True
                 continue
 
             explored += 1
@@ -157,19 +168,24 @@ def expandTwoWayLevel(
                 return childNode, otherNode, None, explored
 
             queue.enqueue(childNode)
-            if events is not None and len(events) < MAX_RECORDED_EVENTS:
-                if currentKey is None:
-                    currentKey = tupleToStateKey(currState)
-                addBfsEvent(
-                    events,
-                    "enqueue",
-                    tupleToStateKey(nextState),
-                    currentKey,
-                    move,
-                    childNode.depth,
-                    queue.getSize(),
-                    ownVisited.getSize() + otherVisited.getSize(),
-                )
+            if events is not None:
+                if len(events) < MAX_RECORDED_EVENTS:
+                    if currentKey is None:
+                        currentKey = tupleToStateKey(currState)
+                    addBfsEvent(
+                        events,
+                        "enqueue",
+                        tupleToStateKey(nextState),
+                        currentKey,
+                        move,
+                        childNode.depth,
+                        queue.getSize(),
+                        ownVisited.getSize() + otherVisited.getSize(),
+                        side=side,
+                        truncatedRef=truncatedRef,
+                    )
+                elif truncatedRef is not None:
+                    truncatedRef[0] = True
 
     return None, None, None, explored
 
@@ -193,6 +209,7 @@ def solveTwoWayBfs(
             "seconds": elapsed,
             "status": "invalid",
             "method": "two_way_bfs",
+            "truncated": False,
         }
 
     if isSolved(workCube):
@@ -204,6 +221,7 @@ def solveTwoWayBfs(
             "seconds": elapsed,
             "status": "solved",
             "method": "two_way_bfs",
+            "truncated": False,
         }
 
     goalCube = build2x2GoalFromFixedCorner(workCube)
@@ -225,18 +243,62 @@ def solveTwoWayBfs(
     bwdVisited.add(goalState, bwdRoot)
 
     events = []
-    addBfsEvent(events, "enqueue", tupleToStateKey(startState), None, None, 0, fwdQueue.getSize(), 2)
+    truncated = [False]
+    addBfsEvent(
+        events,
+        "enqueue",
+        tupleToStateKey(startState),
+        None,
+        None,
+        0,
+        fwdQueue.getSize(),
+        2,
+        side="forward",
+        truncatedRef=truncated,
+    )
+    addBfsEvent(
+        events,
+        "enqueue",
+        tupleToStateKey(goalState),
+        None,
+        None,
+        0,
+        bwdQueue.getSize(),
+        2,
+        side="backward",
+        truncatedRef=truncated,
+    )
     explored = 2
 
     while not fwdQueue.isEmpty() and not bwdQueue.isEmpty():
         # Always expand the smaller frontier next to keep both sides balanced
         if fwdQueue.getSize() <= bwdQueue.getSize():
             meetFwd, meetBwd, stopReason, explored = expandTwoWayLevel(
-                fwdQueue, fwdVisited, bwdVisited, explored, startTime, maxSeconds, maxStates, moveTable, events=events
+                fwdQueue,
+                fwdVisited,
+                bwdVisited,
+                explored,
+                startTime,
+                maxSeconds,
+                maxStates,
+                moveTable,
+                events=events,
+                side="forward",
+                truncatedRef=truncated,
             )
         else:
             meetBwd, meetFwd, stopReason, explored = expandTwoWayLevel(
-                bwdQueue, bwdVisited, fwdVisited, explored, startTime, maxSeconds, maxStates, moveTable
+                bwdQueue,
+                bwdVisited,
+                fwdVisited,
+                explored,
+                startTime,
+                maxSeconds,
+                maxStates,
+                moveTable,
+                events=events,
+                side="backward",
+                truncatedRef=truncated,
             )
 
         if stopReason is not None:
@@ -248,6 +310,7 @@ def solveTwoWayBfs(
                 "seconds": elapsed,
                 "status": stopReason,
                 "method": "two_way_bfs",
+                "truncated": truncated[0],
             }
 
         if meetFwd is not None and meetBwd is not None:
@@ -258,6 +321,8 @@ def solveTwoWayBfs(
                 solutionMoves,
                 fwdQueue.getSize() + bwdQueue.getSize(),
                 fwdVisited.getSize() + bwdVisited.getSize(),
+                side="forward",
+                truncatedRef=truncated,
             )
             elapsed = round(time.perf_counter() - startTime, 6)
             return {
@@ -267,6 +332,7 @@ def solveTwoWayBfs(
                 "seconds": elapsed,
                 "status": "solved",
                 "method": "two_way_bfs",
+                "truncated": truncated[0],
             }
 
     elapsed = round(time.perf_counter() - startTime, 6)
@@ -277,15 +343,30 @@ def solveTwoWayBfs(
         "seconds": elapsed,
         "status": "not_found",
         "method": "two_way_bfs",
+        "truncated": truncated[0],
     }
 
 
 # Append a BFS step event without letting the event list grow too large
-def addBfsEvent(events, eventType, stateKey, parentKey, move, depth, queueSize, visitedSize, force=False):
+def addBfsEvent(
+    events,
+    eventType,
+    stateKey,
+    parentKey,
+    move,
+    depth,
+    queueSize,
+    visitedSize,
+    side=None,
+    force=False,
+    truncatedRef=None,
+):
     if not force and len(events) >= MAX_RECORDED_EVENTS:
+        if truncatedRef is not None:
+            truncatedRef[0] = True
         return
 
-    events.append({
+    entry = {
         "step": len(events) + 1,
         "type": eventType,
         "stateKey": stateKey,
@@ -294,11 +375,23 @@ def addBfsEvent(events, eventType, stateKey, parentKey, move, depth, queueSize, 
         "depth": depth,
         "queueSize": queueSize,
         "visitedSize": visitedSize,
-    })
+    }
+    if side is not None:
+        entry["side"] = side
+
+    events.append(entry)
 
 
 # Ensure the complete root -> goal solution path is always present in events for TreeView
-def appendSolutionPathEvents(events, startCube, solutionMoves, queueSize, visitedSize):
+def appendSolutionPathEvents(
+    events,
+    startCube,
+    solutionMoves,
+    queueSize,
+    visitedSize,
+    side=None,
+    truncatedRef=None,
+):
     recordedKeys = set()
     for ev in events:
         if ev.get("type") in ("enqueue", "solved") and ev.get("stateKey"):
@@ -326,10 +419,24 @@ def appendSolutionPathEvents(events, startCube, solutionMoves, queueSize, visite
     # Keep total event count within MAX_RECORDED_EVENTS while preserving the winning path
     overflow = len(events) + len(toAdd) - MAX_RECORDED_EVENTS
     if overflow > 0:
+        if truncatedRef is not None:
+            truncatedRef[0] = True
         del events[max(1, len(events) - overflow):]
 
     for evType, stateKey, pKey, move, depth in toAdd:
-        addBfsEvent(events, evType, stateKey, pKey, move, depth, queueSize, visitedSize, force=True)
+        addBfsEvent(
+            events,
+            evType,
+            stateKey,
+            pKey,
+            move,
+            depth,
+            queueSize,
+            visitedSize,
+            side=side,
+            force=True,
+            truncatedRef=truncatedRef,
+        )
 
 
 # Solve a cube using Breadth-First Search (BFS) with Queue, HashTable, and Search Tree
@@ -351,6 +458,7 @@ def solveBfs(
             "seconds": elapsed,
             "status": "solved",
             "method": "bfs",
+            "truncated": False,
         }
 
     allowedMoves = getAllowedMoves(size)
@@ -368,7 +476,8 @@ def solveBfs(
     visited = HashTable(capacity=4096)
     visited.add(rootState)
     events = []
-    addBfsEvent(events, "enqueue", rootKey, None, None, 0, queue.getSize(), visited.getSize())
+    truncated = [False]
+    addBfsEvent(events, "enqueue", rootKey, None, None, 0, queue.getSize(), visited.getSize(), truncatedRef=truncated)
     explored = 1
 
     while not queue.isEmpty():
@@ -388,7 +497,10 @@ def solveBfs(
                 currentNode.depth,
                 queue.getSize(),
                 visited.getSize(),
+                truncatedRef=truncated,
             )
+        else:
+            truncated[0] = True
 
         for move, applier in moveTable[currentNode.move]:
             # Stop cleanly if we hit the time or state budget
@@ -397,7 +509,7 @@ def solveBfs(
                     elapsed = round(time.perf_counter() - startTime, 6)
                     if currentKey is None:
                         currentKey = tupleToStateKey(currState)
-                    addBfsEvent(events, "limit", currentKey, None, move, currentNode.depth, queue.getSize(), visited.getSize())
+                    addBfsEvent(events, "limit", currentKey, None, move, currentNode.depth, queue.getSize(), visited.getSize(), truncatedRef=truncated)
                     return {
                         "moves": [],
                         "events": events,
@@ -405,13 +517,14 @@ def solveBfs(
                         "seconds": elapsed,
                         "status": "time_limit",
                         "method": "bfs",
+                        "truncated": truncated[0],
                     }
 
             if explored >= maxStates:
                 elapsed = round(time.perf_counter() - startTime, 6)
                 if currentKey is None:
                     currentKey = tupleToStateKey(currState)
-                addBfsEvent(events, "limit", currentKey, None, move, currentNode.depth, queue.getSize(), visited.getSize())
+                addBfsEvent(events, "limit", currentKey, None, move, currentNode.depth, queue.getSize(), visited.getSize(), truncatedRef=truncated)
                 return {
                     "moves": [],
                     "events": events,
@@ -419,6 +532,7 @@ def solveBfs(
                     "seconds": elapsed,
                     "status": "state_limit",
                     "method": "bfs",
+                    "truncated": truncated[0],
                 }
 
             nextState = applier(currState)
@@ -436,7 +550,10 @@ def solveBfs(
                         currentNode.depth + 1,
                         queue.getSize(),
                         visited.getSize(),
+                        truncatedRef=truncated,
                     )
+                else:
+                    truncated[0] = True
                 continue
 
             visited.add(nextState)
@@ -451,6 +568,7 @@ def solveBfs(
                     solutionMoves,
                     queue.getSize(),
                     visited.getSize(),
+                    truncatedRef=truncated,
                 )
                 elapsed = round(time.perf_counter() - startTime, 6)
                 return {
@@ -460,6 +578,7 @@ def solveBfs(
                     "seconds": elapsed,
                     "status": "solved",
                     "method": "bfs",
+                    "truncated": truncated[0],
                 }
 
             queue.enqueue(childNode)
@@ -475,7 +594,10 @@ def solveBfs(
                     childNode.depth,
                     queue.getSize(),
                     visited.getSize(),
+                    truncatedRef=truncated,
                 )
+            else:
+                truncated[0] = True
 
     elapsed = round(time.perf_counter() - startTime, 6)
     return {
@@ -485,6 +607,7 @@ def solveBfs(
         "seconds": elapsed,
         "status": "not_found",
         "method": "bfs",
+        "truncated": truncated[0],
     }
 
 
@@ -527,7 +650,9 @@ if __name__ == "__main__":
     assert len(res1["events"]) > 0
     assert res1["events"][0]["type"] == "enqueue"
     assert res1["events"][-1]["type"] == "solved"
+    assert res1["truncated"] is False
     assert len(res2["events"]) == MAX_RECORDED_EVENTS
+    assert res2["truncated"] is True
 
     # State limit check on a harder scramble
     hardCube = createSolvedCube(3)
@@ -583,6 +708,15 @@ if __name__ == "__main__":
     for move in fullRes["moves"]:
         applyMove(checkFull, move)
     assert isSolved(checkFull)
+    fullSides = {ev.get("side") for ev in fullRes["events"] if ev.get("side")}
+    assert fullSides == {"forward", "backward"}
+    assert fullRes["truncated"] is True
+
+    shortTwoWay = solveTwoWayBfs(oneMoveCube)
+    assert shortTwoWay["status"] == "solved"
+    assert shortTwoWay["truncated"] is False
+    shortSides = {ev.get("side") for ev in shortTwoWay["events"] if ev.get("side")}
+    assert shortSides == {"forward", "backward"}
 
     print(
         "BFS and Two-Way BFS joined-path checks OK (20-move solve:",
