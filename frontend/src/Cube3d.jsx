@@ -380,7 +380,7 @@ function Cube3d({
     const height = container.clientHeight || 380;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xe4e9ed);
+    scene.background = new THREE.Color(0xedf2f4);
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);

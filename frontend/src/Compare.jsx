@@ -41,12 +41,11 @@ function formatStatus(status) {
 }
 
 function getStatusColor(status) {
-  if (status === "solved") return "var(--cube-green)";
-  if (status === "depth_limit" || status === "state_limit" || status === "time_limit") {
-    return "var(--cube-orange)";
+  if (status === "solved") return "#2b2d42";
+  if (status === "depth_limit" || status === "state_limit" || status === "time_limit" || status === "failed") {
+    return "#ef233c";
   }
-  if (status === "failed") return "var(--cube-red)";
-  return "var(--text-main)";
+  return "#2b2d42";
 }
 
 function formatSeconds(seconds) {
@@ -108,8 +107,8 @@ const thStyle = {
 
 const tdStyle = {
   padding: "8px 10px",
-  color: "var(--text-main)",
-  borderBottom: "1px solid rgba(51, 65, 85, 0.55)",
+  color: "#2b2d42",
+  borderBottom: "1px solid #8d99ae",
   whiteSpace: "nowrap",
 };
 
@@ -209,11 +208,11 @@ export function SolverStats({ result = null }) {
 }
 
 const METHOD_COLORS = {
-  bfs: "var(--space-indigo)",
-  two_way_bfs: "var(--space-indigo)",
-  full_solve: "var(--punch-red)",
-  dfs: "var(--lavender-grey)",
-  reverse: "#4a4f66",
+  bfs: "#2b2d42",
+  two_way_bfs: "#2b2d42",
+  full_solve: "#ef233c",
+  dfs: "#8d99ae",
+  reverse: "#2b2d42",
 };
 
 const METRIC_OPTIONS = [

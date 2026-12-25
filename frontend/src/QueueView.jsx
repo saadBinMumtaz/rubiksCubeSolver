@@ -8,16 +8,16 @@ function shortKey(key) {
 
 const SIDE_STYLE = {
   forward: { borderLeft: "4px solid #2b2d42", backgroundColor: "#ffffff" },
-  backward: { borderLeft: "4px solid #8d99ae", backgroundColor: "#e4e9ed" },
+  backward: { borderLeft: "4px solid #8d99ae", backgroundColor: "#edf2f4" },
 };
 
 const SHORTENED_BADGE_STYLE = {
   padding: "2px 7px",
-  borderRadius: "999px",
+  borderRadius: "4px",
   fontSize: "0.72rem",
-  fontWeight: 600,
+  fontWeight: 700,
   color: "#ffffff",
-  backgroundColor: "var(--punch-red)",
+  backgroundColor: "#ef233c",
 };
 
 // Rebuild the FIFO queue contents up to `limit` recorded BFS events
@@ -72,7 +72,7 @@ function QueueView({ events = [], eventCount, method, truncated = false }) {
       {hasSides && (
         <div className="player-summary" style={{ fontSize: "0.74rem" }}>
           <span style={{ color: "#2b2d42", fontWeight: 700 }}>Indigo: Forward</span>
-          <span style={{ color: "#4a4f66", fontWeight: 700 }}>Lavender: Backward</span>
+          <span style={{ color: "#2b2d42", fontWeight: 600 }}>Lavender border: Backward</span>
         </div>
       )}
 

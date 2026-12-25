@@ -63,8 +63,9 @@ const nodeChipStyle = {
 
 const currentChipStyle = {
   ...nodeChipStyle,
-  borderColor: "var(--accent-blue)",
-  backgroundColor: "rgba(59, 130, 246, 0.18)",
+  borderColor: "#ef233c",
+  backgroundColor: "#ef233c",
+  color: "#ffffff",
 };
 
 const undoneChipStyle = {

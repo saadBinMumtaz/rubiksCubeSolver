@@ -5,15 +5,15 @@
   --platinum: #edf2f4;
   --punch-red: #ef233c;
 
-  /* Semantic surfaces derived strictly from the 4-color palette */
+  /* Semantic surfaces derived strictly from the 5 allowed UI colors:
+     #2b2d42, #8d99ae, #edf2f4, #ef233c, #ffffff */
   --bg-page: var(--platinum);
   --bg-card: #ffffff;
-  --bg-stage: #e4e9ed;
+  --bg-stage: var(--platinum);
   --border-color: var(--lavender-grey);
   --text-main: var(--space-indigo);
-  --text-muted: #4a4f66;
+  --text-muted: var(--space-indigo);
 
-  /* Mapped legacy variable names so existing components inherit the new theme */
   --accent-blue: var(--space-indigo);
   --cube-white: #f8fafc;
   --cube-red: #ef4444;
@@ -69,7 +69,7 @@ p {
   max-width: 1600px;
   margin: 0 auto;
   display: grid;
-  grid-template-rows: 56px 1fr 76px;
+  grid-template-rows: 54px 1fr auto;
   overflow: hidden;
   background-color: var(--bg-page);
 }
@@ -374,7 +374,7 @@ p {
 .valid-text {
   font-size: 0.82rem;
   font-weight: 600;
-  color: #15803d;
+  color: var(--space-indigo);
 }
 
 .limit-banner {
@@ -423,11 +423,70 @@ p {
 
 .right-body {
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: minmax(280px, 1.8fr) minmax(150px, 1fr);
   gap: 10px;
   flex: 1;
   min-height: 0;
   overflow: hidden;
+}
+
+.graph-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--lavender-grey);
+  border-radius: var(--radius);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.graph-canvas-wrap {
+  width: 100%;
+  flex: 1;
+  min-height: 240px;
+  background-color: var(--platinum);
+  border: 1px solid var(--lavender-grey);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.graph-canvas-wrap .react-flow {
+  --xy-background-color: #edf2f4;
+  --xy-controls-button-background-color: #ffffff;
+  --xy-controls-button-background-color-hover: #edf2f4;
+  --xy-controls-button-color: #2b2d42;
+  --xy-controls-button-border-color: #8d99ae;
+}
+
+.graph-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+  background-color: var(--platinum);
+  border: 1px dashed var(--lavender-grey);
+  border-radius: 6px;
+  font-size: 0.86rem;
+  color: var(--space-indigo);
+}
+
+.explain-line {
+  padding: 6px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--space-indigo);
+  background-color: var(--platinum);
+  border-left: 4px solid var(--punch-red);
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .panel-card {
@@ -555,34 +614,53 @@ p {
   accent-color: var(--punch-red);
 }
 
-/* Bottom Unified Timeline Bar */
+/* Bottom Unified Timeline Bar (zero clipping at 1440px and 390px) */
 .timeline-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 6px;
   padding: 8px 16px;
   background-color: var(--bg-card);
   border-top: 1px solid var(--lavender-grey);
   min-width: 0;
-  overflow: hidden;
+}
+
+.timeline-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .timeline-controls {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.timeline-mode-toggle {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.timeline-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 200px;
+  min-width: 160px;
 }
 
 .timeline-moves {
   display: flex;
   align-items: center;
   gap: 5px;
-  flex: 1;
+  width: 100%;
   min-width: 0;
   overflow-x: auto;
-  padding: 2px 0;
+  padding-bottom: 2px;
 }
 
 .move-chip {
@@ -738,19 +816,31 @@ p {
     overflow: visible;
   }
 
+  .graph-canvas-wrap {
+    height: 360px;
+  }
+
+  .explain-line {
+    white-space: normal;
+  }
+
   .dsa-section {
     grid-template-columns: 1fr;
   }
 
   .timeline-bar {
-    flex-direction: column;
-    align-items: stretch;
     padding: 10px 12px;
     gap: 8px;
   }
 
   .timeline-controls {
+    width: 100%;
     flex-wrap: wrap;
+  }
+
+  .timeline-slider-wrap {
+    width: 100%;
+    flex: 1 1 100%;
   }
 
   .size-btn,
