@@ -2,10 +2,19 @@ import time
 
 from backend.cube import createSolvedCube, getCubeSize
 from backend.hashTable import HashTable
-from backend.moves import applyMove, applyMoves, getInverseMove
+from backend.moves import applyMove, applyMoves, getInverseMove, parseMove
 from backend.queue import Queue
 from backend.scramble import getAllowedMoves
-from backend.state import copyCube, getStateKey, isSolved
+from backend.state import (
+    copyCube,
+    cubeToTuple,
+    getFaceRanges,
+    getMoveAppliers,
+    getStateKey,
+    isSolved,
+    isSolvedTuple,
+    tupleToStateKey,
+)
 from backend.tree import TreeNode, rebuildPath
 from backend.validate import validate2x2Cube
 
@@ -67,7 +76,20 @@ def joinMeetingPaths(fwdNode, bwdNode):
     return forwardMoves + backwardMoves
 
 
-# Expand one full BFS depth level; returns (meetNode, otherNode, stopReason, explored)
+# Build a map from previous move -> list of (nextMove, applier) skipping same layer+face
+def buildBfsMoveTable(size, moves):
+    appliers = getMoveAppliers(size, moves)
+    allPairs = [(m, appliers[m]) for m in moves]
+    parsed = {m: parseMove(m)[:2] for m in moves}
+
+    table = {None: allPairs}
+    for m in moves:
+        prevKey = parsed[m]
+        table[m] = [(nxt, appliers[nxt]) for nxt in moves if parsed[nxt] != prevKey]
+    return table
+
+
+# Expand one full BFS depth level using compact tuple states and permutation tables
 def expandTwoWayLevel(
     queue,
     ownVisited,
@@ -76,34 +98,78 @@ def expandTwoWayLevel(
     startTime,
     maxSeconds,
     maxStates,
+    moveTable,
+    events=None,
 ):
     levelCount = queue.getSize()
 
     for _ in range(levelCount):
         currentNode = queue.dequeue()
+        currState = currentNode.state
+        recordEvents = events is not None and len(events) < MAX_RECORDED_EVENTS
+        currentKey = tupleToStateKey(currState) if recordEvents else None
 
-        for move in TWO_WAY_2X2_MOVES:
-            if (time.perf_counter() - startTime) >= maxSeconds:
-                return None, None, "time_limit", explored
+        if recordEvents:
+            parentKey = None if currentNode.parent is None else tupleToStateKey(currentNode.parent.state)
+            addBfsEvent(
+                events,
+                "dequeue",
+                currentKey,
+                parentKey,
+                currentNode.move,
+                currentNode.depth,
+                queue.getSize(),
+                ownVisited.getSize() + otherVisited.getSize(),
+            )
+
+        for move, applier in moveTable[currentNode.move]:
+            if maxSeconds <= 0 or (explored & 255) == 0:
+                if (time.perf_counter() - startTime) >= maxSeconds:
+                    return None, None, "time_limit", explored
 
             if explored >= maxStates:
                 return None, None, "state_limit", explored
 
-            nextCube = copyCube(currentNode.state)
-            applyMove(nextCube, move)
-            nextKey = getStateKey(nextCube)
+            nextState = applier(currState)
 
-            if ownVisited.contains(nextKey):
+            if ownVisited.contains(nextState):
+                if events is not None and len(events) < MAX_RECORDED_EVENTS:
+                    if currentKey is None:
+                        currentKey = tupleToStateKey(currState)
+                    addBfsEvent(
+                        events,
+                        "skip",
+                        tupleToStateKey(nextState),
+                        currentKey,
+                        move,
+                        currentNode.depth + 1,
+                        queue.getSize(),
+                        ownVisited.getSize() + otherVisited.getSize(),
+                    )
                 continue
 
             explored += 1
-            childNode = currentNode.addChild(nextCube, move)
-            ownVisited.add(nextKey, childNode)
+            childNode = currentNode.addChild(nextState, move)
+            ownVisited.add(nextState, childNode)
 
-            if otherVisited.contains(nextKey):
-                return childNode, otherVisited.get(nextKey), None, explored
+            otherNode = otherVisited.get(nextState)
+            if otherNode is not None:
+                return childNode, otherNode, None, explored
 
             queue.enqueue(childNode)
+            if events is not None and len(events) < MAX_RECORDED_EVENTS:
+                if currentKey is None:
+                    currentKey = tupleToStateKey(currState)
+                addBfsEvent(
+                    events,
+                    "enqueue",
+                    tupleToStateKey(nextState),
+                    currentKey,
+                    move,
+                    childNode.depth,
+                    queue.getSize(),
+                    ownVisited.getSize() + otherVisited.getSize(),
+                )
 
     return None, None, None, explored
 
@@ -141,40 +207,43 @@ def solveTwoWayBfs(
         }
 
     goalCube = build2x2GoalFromFixedCorner(workCube)
-    startKey = getStateKey(workCube)
-    goalKey = getStateKey(goalCube)
+    startState = cubeToTuple(workCube)
+    goalState = cubeToTuple(goalCube)
+    moveTable = buildBfsMoveTable(2, TWO_WAY_2X2_MOVES)
 
-    fwdRoot = TreeNode(workCube)
-    bwdRoot = TreeNode(goalCube)
+    fwdRoot = TreeNode(startState)
+    bwdRoot = TreeNode(goalState)
 
     fwdQueue = Queue()
     bwdQueue = Queue()
     fwdQueue.enqueue(fwdRoot)
     bwdQueue.enqueue(bwdRoot)
 
-    fwdVisited = HashTable()
-    bwdVisited = HashTable()
-    fwdVisited.add(startKey, fwdRoot)
-    bwdVisited.add(goalKey, bwdRoot)
+    fwdVisited = HashTable(capacity=4096)
+    bwdVisited = HashTable(capacity=4096)
+    fwdVisited.add(startState, fwdRoot)
+    bwdVisited.add(goalState, bwdRoot)
 
+    events = []
+    addBfsEvent(events, "enqueue", tupleToStateKey(startState), None, None, 0, fwdQueue.getSize(), 2)
     explored = 2
 
     while not fwdQueue.isEmpty() and not bwdQueue.isEmpty():
         # Always expand the smaller frontier next to keep both sides balanced
         if fwdQueue.getSize() <= bwdQueue.getSize():
             meetFwd, meetBwd, stopReason, explored = expandTwoWayLevel(
-                fwdQueue, fwdVisited, bwdVisited, explored, startTime, maxSeconds, maxStates
+                fwdQueue, fwdVisited, bwdVisited, explored, startTime, maxSeconds, maxStates, moveTable, events=events
             )
         else:
             meetBwd, meetFwd, stopReason, explored = expandTwoWayLevel(
-                bwdQueue, bwdVisited, fwdVisited, explored, startTime, maxSeconds, maxStates
+                bwdQueue, bwdVisited, fwdVisited, explored, startTime, maxSeconds, maxStates, moveTable
             )
 
         if stopReason is not None:
             elapsed = round(time.perf_counter() - startTime, 6)
             return {
                 "moves": [],
-                "events": [],
+                "events": events,
                 "explored": explored,
                 "seconds": elapsed,
                 "status": stopReason,
@@ -182,10 +251,18 @@ def solveTwoWayBfs(
             }
 
         if meetFwd is not None and meetBwd is not None:
+            solutionMoves = joinMeetingPaths(meetFwd, meetBwd)
+            appendSolutionPathEvents(
+                events,
+                workCube,
+                solutionMoves,
+                fwdQueue.getSize() + bwdQueue.getSize(),
+                fwdVisited.getSize() + bwdVisited.getSize(),
+            )
             elapsed = round(time.perf_counter() - startTime, 6)
             return {
-                "moves": joinMeetingPaths(meetFwd, meetBwd),
-                "events": [],
+                "moves": solutionMoves,
+                "events": events,
                 "explored": explored,
                 "seconds": elapsed,
                 "status": "solved",
@@ -195,7 +272,7 @@ def solveTwoWayBfs(
     elapsed = round(time.perf_counter() - startTime, 6)
     return {
         "moves": [],
-        "events": [],
+        "events": events,
         "explored": explored,
         "seconds": elapsed,
         "status": "not_found",
@@ -204,8 +281,8 @@ def solveTwoWayBfs(
 
 
 # Append a BFS step event without letting the event list grow too large
-def addBfsEvent(events, eventType, stateKey, parentKey, move, depth, queueSize, visitedSize):
-    if len(events) >= MAX_RECORDED_EVENTS:
+def addBfsEvent(events, eventType, stateKey, parentKey, move, depth, queueSize, visitedSize, force=False):
+    if not force and len(events) >= MAX_RECORDED_EVENTS:
         return
 
     events.append({
@@ -220,7 +297,42 @@ def addBfsEvent(events, eventType, stateKey, parentKey, move, depth, queueSize, 
     })
 
 
-# Solve a cube using Breadth-First Search (BFS) with a Queue and Search Tree
+# Ensure the complete root -> goal solution path is always present in events for TreeView
+def appendSolutionPathEvents(events, startCube, solutionMoves, queueSize, visitedSize):
+    recordedKeys = set()
+    for ev in events:
+        if ev.get("type") in ("enqueue", "solved") and ev.get("stateKey"):
+            recordedKeys.add(ev["stateKey"])
+
+    toAdd = []
+    walkCube = copyCube(startCube)
+    parentKey = getStateKey(walkCube)
+    if parentKey not in recordedKeys:
+        toAdd.append(("enqueue", parentKey, None, None, 0))
+        recordedKeys.add(parentKey)
+
+    total = len(solutionMoves)
+    for idx, move in enumerate(solutionMoves):
+        applyMove(walkCube, move)
+        currKey = getStateKey(walkCube)
+        isGoal = idx == total - 1
+        if isGoal:
+            toAdd.append(("solved", currKey, parentKey, move, idx + 1))
+        elif currKey not in recordedKeys:
+            toAdd.append(("enqueue", currKey, parentKey, move, idx + 1))
+            recordedKeys.add(currKey)
+        parentKey = currKey
+
+    # Keep total event count within MAX_RECORDED_EVENTS while preserving the winning path
+    overflow = len(events) + len(toAdd) - MAX_RECORDED_EVENTS
+    if overflow > 0:
+        del events[max(1, len(events) - overflow):]
+
+    for evType, stateKey, pKey, move, depth in toAdd:
+        addBfsEvent(events, evType, stateKey, pKey, move, depth, queueSize, visitedSize, force=True)
+
+
+# Solve a cube using Breadth-First Search (BFS) with Queue, HashTable, and Search Tree
 def solveBfs(
     cube,
     maxSeconds=DEFAULT_TIME_LIMIT,
@@ -242,48 +354,63 @@ def solveBfs(
         }
 
     allowedMoves = getAllowedMoves(size)
-    rootKey = getStateKey(workCube)
-    root = TreeNode(workCube)
+    moveTable = buildBfsMoveTable(size, allowedMoves)
+    faceRanges = getFaceRanges(size)
+    faceArea = size * size
+
+    rootState = cubeToTuple(workCube)
+    rootKey = tupleToStateKey(rootState)
+    root = TreeNode(rootState)
     queue = Queue()
     queue.enqueue(root)
 
-    # Track already-seen cube states so BFS never checks the same state twice
-    visited = HashTable()
-    visited.add(rootKey)
+    # Track already-seen cube states in our custom HashTable
+    visited = HashTable(capacity=4096)
+    visited.add(rootState)
     events = []
     addBfsEvent(events, "enqueue", rootKey, None, None, 0, queue.getSize(), visited.getSize())
     explored = 1
 
     while not queue.isEmpty():
         currentNode = queue.dequeue()
-        currentKey = getStateKey(currentNode.state)
-        addBfsEvent(
-            events,
-            "dequeue",
-            currentKey,
-            None if currentNode.parent is None else getStateKey(currentNode.parent.state),
-            currentNode.move,
-            currentNode.depth,
-            queue.getSize(),
-            visited.getSize(),
-        )
+        currState = currentNode.state
+        recordEvents = len(events) < MAX_RECORDED_EVENTS
+        currentKey = tupleToStateKey(currState) if recordEvents else None
 
-        for move in allowedMoves:
+        if recordEvents:
+            parentKey = None if currentNode.parent is None else tupleToStateKey(currentNode.parent.state)
+            addBfsEvent(
+                events,
+                "dequeue",
+                currentKey,
+                parentKey,
+                currentNode.move,
+                currentNode.depth,
+                queue.getSize(),
+                visited.getSize(),
+            )
+
+        for move, applier in moveTable[currentNode.move]:
             # Stop cleanly if we hit the time or state budget
-            if (time.perf_counter() - startTime) >= maxSeconds:
-                elapsed = round(time.perf_counter() - startTime, 6)
-                addBfsEvent(events, "limit", currentKey, None, move, currentNode.depth, queue.getSize(), visited.getSize())
-                return {
-                    "moves": [],
-                    "events": events,
-                    "explored": explored,
-                    "seconds": elapsed,
-                    "status": "time_limit",
-                    "method": "bfs",
-                }
+            if maxSeconds <= 0 or (explored & 255) == 0:
+                if (time.perf_counter() - startTime) >= maxSeconds:
+                    elapsed = round(time.perf_counter() - startTime, 6)
+                    if currentKey is None:
+                        currentKey = tupleToStateKey(currState)
+                    addBfsEvent(events, "limit", currentKey, None, move, currentNode.depth, queue.getSize(), visited.getSize())
+                    return {
+                        "moves": [],
+                        "events": events,
+                        "explored": explored,
+                        "seconds": elapsed,
+                        "status": "time_limit",
+                        "method": "bfs",
+                    }
 
             if explored >= maxStates:
                 elapsed = round(time.perf_counter() - startTime, 6)
+                if currentKey is None:
+                    currentKey = tupleToStateKey(currState)
                 addBfsEvent(events, "limit", currentKey, None, move, currentNode.depth, queue.getSize(), visited.getSize())
                 return {
                     "moves": [],
@@ -294,41 +421,40 @@ def solveBfs(
                     "method": "bfs",
                 }
 
-            nextCube = copyCube(currentNode.state)
-            applyMove(nextCube, move)
+            nextState = applier(currState)
 
-            nextKey = getStateKey(nextCube)
-            if visited.contains(nextKey):
-                addBfsEvent(
-                    events,
-                    "skip",
-                    nextKey,
-                    currentKey,
-                    move,
-                    currentNode.depth + 1,
-                    queue.getSize(),
-                    visited.getSize(),
-                )
+            if visited.contains(nextState):
+                if len(events) < MAX_RECORDED_EVENTS:
+                    if currentKey is None:
+                        currentKey = tupleToStateKey(currState)
+                    addBfsEvent(
+                        events,
+                        "skip",
+                        tupleToStateKey(nextState),
+                        currentKey,
+                        move,
+                        currentNode.depth + 1,
+                        queue.getSize(),
+                        visited.getSize(),
+                    )
                 continue
 
-            visited.add(nextKey)
+            visited.add(nextState)
             explored += 1
-            childNode = currentNode.addChild(nextCube, move)
+            childNode = currentNode.addChild(nextState, move)
 
-            if isSolved(nextCube):
-                elapsed = round(time.perf_counter() - startTime, 6)
-                addBfsEvent(
+            if isSolvedTuple(nextState, faceRanges, faceArea):
+                solutionMoves = rebuildPath(childNode)
+                appendSolutionPathEvents(
                     events,
-                    "solved",
-                    nextKey,
-                    currentKey,
-                    move,
-                    childNode.depth,
+                    workCube,
+                    solutionMoves,
                     queue.getSize(),
                     visited.getSize(),
                 )
+                elapsed = round(time.perf_counter() - startTime, 6)
                 return {
-                    "moves": rebuildPath(childNode),
+                    "moves": solutionMoves,
                     "events": events,
                     "explored": explored,
                     "seconds": elapsed,
@@ -337,16 +463,19 @@ def solveBfs(
                 }
 
             queue.enqueue(childNode)
-            addBfsEvent(
-                events,
-                "enqueue",
-                nextKey,
-                currentKey,
-                move,
-                childNode.depth,
-                queue.getSize(),
-                visited.getSize(),
-            )
+            if len(events) < MAX_RECORDED_EVENTS:
+                if currentKey is None:
+                    currentKey = tupleToStateKey(currState)
+                addBfsEvent(
+                    events,
+                    "enqueue",
+                    tupleToStateKey(nextState),
+                    currentKey,
+                    move,
+                    childNode.depth,
+                    queue.getSize(),
+                    visited.getSize(),
+                )
 
     elapsed = round(time.perf_counter() - startTime, 6)
     return {

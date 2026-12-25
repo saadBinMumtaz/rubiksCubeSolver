@@ -15,30 +15,23 @@ class HashTable:
         self.maxLoadFactor = maxLoadFactor
         self.count = 0
         # Each bucket is a list that holds [key, value] pairs
-        self.buckets = []
-        for i in range(capacity):
-            self.buckets.append([])
+        self.buckets = [[] for _ in range(capacity)]
 
-    # Turn a key into a bucket index from 0 to capacity - 1
+    # Turn a key into a bucket index from 0 to capacity - 1 using Python's C hash
     def hashKey(self, key):
-        text = str(key)
-        hashValue = 0
-        for ch in text:
-            hashValue = (hashValue * 31 + ord(ch)) % self.capacity
-        return hashValue
+        return hash(key) % self.capacity
 
     # Grow the bucket list and re-insert every existing key at its new index
     def resize(self, newCapacity):
         oldBuckets = self.buckets
         self.capacity = newCapacity
-        self.count = 0
-        self.buckets = []
-        for i in range(newCapacity):
-            self.buckets.append([])
+        newBuckets = [[] for _ in range(newCapacity)]
 
         for bucket in oldBuckets:
             for entry in bucket:
-                self.add(entry[0], entry[1])
+                newBuckets[hash(entry[0]) % newCapacity].append(entry)
+
+        self.buckets = newBuckets
 
     # Add a new key (or update its value if already present)
     def add(self, key, value=True):

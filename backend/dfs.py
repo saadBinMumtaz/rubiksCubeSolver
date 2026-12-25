@@ -11,7 +11,14 @@ from backend.cube import createSolvedCube, getCubeSize
 from backend.moves import applyMove, applyMoves, getInverseMove, parseMove
 from backend.scramble import getAllowedMoves
 from backend.stack import Stack
-from backend.state import copyCube, isSolved
+from backend.state import (
+    copyCube,
+    cubeToTuple,
+    getFaceRanges,
+    getMoveAppliers,
+    isSolved,
+    isSolvedTuple,
+)
 
 # Default search depth, time, and state limits (from project plan)
 DEFAULT_MAX_DEPTH = {
@@ -117,34 +124,48 @@ def solveDfs(
         }
 
     allowedMoves = getAllowedMoves(size)
+    appliers = getMoveAppliers(size, allowedMoves)
+    faceRanges = getFaceRanges(size)
+    faceArea = size * size
+    startState = cubeToTuple(workCube)
+
+    # Precompute valid (nextMove, applier) pairs and inverses for fast inner loops
+    nextMovesMap = {
+        None: [(m, appliers[m]) for m in allowedMoves],
+    }
+    inverseMap = {}
+    for m in allowedMoves:
+        inverseMap[m] = getInverseMove(m)
+        nextMovesMap[m] = [
+            (nxt, appliers[nxt]) for nxt in allowedMoves if not isUselessMove(m, nxt)
+        ]
+
     pathStack = Stack()
     events = []
     explored = [1]
     stopReason = [None]
 
-    # Recursive helper: explores one move branch down to maxDepth, then backtracks
-    def search(depth):
+    # Recursive helper: explores one move branch down to depthLimit, then backtracks
+    def search(state, depth, depthLimit):
         # Unwind immediately once any limit (time or states) has been hit
         if stopReason[0] is not None:
             return False
 
         # Base case 1: current cube state is solved, pathStack holds the solution
-        if isSolved(workCube):
+        if isSolvedTuple(state, faceRanges, faceArea):
             lastMove = None if pathStack.isEmpty() else pathStack.peek()
             addDfsEvent(events, "solved", lastMove, depth, pathStack, maxEvents=maxEvents)
             return True
 
-        # Base case 2: reached maximum search depth, stop going deeper on this branch
-        if depth >= maxDepth:
+        # Base case 2: reached current depth limit, stop going deeper on this branch
+        if depth >= depthLimit:
             return False
 
-        # Look at the top of pathStack to skip redundant follow-up moves
+        # Look at the top of pathStack to pick only non-redundant follow-up moves
         prevMove = None if pathStack.isEmpty() else pathStack.peek()
+        candidates = nextMovesMap[prevMove]
 
-        for move in allowedMoves:
-            if isUselessMove(prevMove, move):
-                continue
-
+        for move, applier in candidates:
             # Guard against exponential blow-up by enforcing state and time budgets
             if explored[0] >= maxStates:
                 stopReason[0] = "state_limit"
@@ -159,48 +180,58 @@ def solveDfs(
                 )
                 return False
 
-            if (time.perf_counter() - startTime) >= maxSeconds:
-                stopReason[0] = "time_limit"
-                addDfsEvent(
-                    events,
-                    "limit",
-                    move,
-                    depth,
-                    pathStack,
-                    reason="time_limit",
-                    maxEvents=maxEvents,
-                )
-                return False
+            if maxSeconds <= 0 or (explored[0] & 255) == 0:
+                if (time.perf_counter() - startTime) >= maxSeconds:
+                    stopReason[0] = "time_limit"
+                    addDfsEvent(
+                        events,
+                        "limit",
+                        move,
+                        depth,
+                        pathStack,
+                        reason="time_limit",
+                        maxEvents=maxEvents,
+                    )
+                    return False
 
-            # Step forward: apply move in place and push it onto the path stack
-            applyMove(workCube, move)
+            # Step forward: apply precomputed permutation in C and push move onto stack
+            nextState = applier(state)
             pathStack.push(move)
             explored[0] += 1
-            addDfsEvent(events, "push", move, depth + 1, pathStack, maxEvents=maxEvents)
+            if len(events) < maxEvents:
+                addDfsEvent(events, "push", move, depth + 1, pathStack, maxEvents=maxEvents)
 
-            if search(depth + 1):
+            if search(nextState, depth + 1, depthLimit):
                 return True
 
-            # Backtrack: pop the failed move and apply its inverse to restore workCube
+            # Backtrack: pop the failed move (state tuple is immutable, so no undo mutation needed)
             lastMove = pathStack.pop()
-            inverseMove = getInverseMove(lastMove)
-            applyMove(workCube, inverseMove)
-            addDfsEvent(
-                events,
-                "backtrack",
-                lastMove,
-                depth,
-                pathStack,
-                inverse=inverseMove,
-                maxEvents=maxEvents,
-            )
+            if len(events) < maxEvents:
+                addDfsEvent(
+                    events,
+                    "backtrack",
+                    lastMove,
+                    depth,
+                    pathStack,
+                    inverse=inverseMap[lastMove],
+                    maxEvents=maxEvents,
+                )
 
             if stopReason[0] is not None:
                 return False
 
         return False
 
-    found = search(0)
+    # Iterative deepening DFS (depth 1..maxDepth) finds shallow solutions fast
+    # without getting stuck in deep branches while keeping O(maxDepth) stack memory
+    found = False
+    for depthLimit in range(1, maxDepth + 1):
+        if search(startState, 0, depthLimit):
+            found = True
+            break
+        if stopReason[0] is not None:
+            break
+
     elapsed = round(time.perf_counter() - startTime, 6)
 
     if found:

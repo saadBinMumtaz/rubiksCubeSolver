@@ -1,30 +1,89 @@
+from operator import itemgetter
+
 from backend.cube import FACE_ORDER, createSolvedCube
+
+# Cache precomputed C-level move permutation functions per (cubeSize, moveList)
+_MOVE_APPLIER_CACHE = {}
 
 
 # Make an independent copy of a cube so moves do not edit the original
 def copyCube(cube):
-    newCube = {}
-
-    for face in FACE_ORDER:
-        newGrid = []
-        for row in cube[face]:
-            # Copy each row list so changing one cell will not affect the source
-            newGrid.append(list(row))
-        newCube[face] = newGrid
-
-    return newCube
+    return {face: [list(row) for row in cube[face]] for face in FACE_ORDER}
 
 
 # Turn a cube state into one flat string key for hashing and visited checks
 def getStateKey(cube):
-    parts = []
+    return "".join(
+        color
+        for face in FACE_ORDER
+        for row in cube[face]
+        for color in row
+    )
 
+
+# Flatten a cube dict into a compact immutable tuple of 6*N*N stickers
+def cubeToTuple(cube):
+    return tuple(
+        color
+        for face in FACE_ORDER
+        for row in cube[face]
+        for color in row
+    )
+
+
+# Convert a compact state tuple back to a flat string key (used for recorded events)
+def tupleToStateKey(stateTuple):
+    return "".join(stateTuple)
+
+
+# Precompute (start, end) slice boundaries for the 6 faces of an N x N cube
+def getFaceRanges(size):
+    area = size * size
+    return tuple((i * area, (i + 1) * area) for i in range(6))
+
+
+# Fast orientation-independent solved check on a compact state tuple
+def isSolvedTuple(stateTuple, faceRanges, faceArea):
+    for start, end in faceRanges:
+        first = stateTuple[start]
+        if stateTuple[start + 1] != first:
+            return False
+        if faceArea > 2 and stateTuple[start:end].count(first) != faceArea:
+            return False
+    return True
+
+
+# Precompute C-level itemgetter permutation tables for every move in `moves`
+def getMoveAppliers(size, moves):
+    cacheKey = (size, tuple(moves))
+    cached = _MOVE_APPLIER_CACHE.get(cacheKey)
+    if cached is not None:
+        return cached
+
+    from backend.moves import applyMove
+
+    # Build a numbered cube where each sticker holds its unique index 0..6*N*N-1
+    numberedCube = {}
+    idx = 0
     for face in FACE_ORDER:
-        for row in cube[face]:
-            for color in row:
-                parts.append(color)
+        grid = []
+        for _ in range(size):
+            row = []
+            for _ in range(size):
+                row.append(idx)
+                idx += 1
+            grid.append(row)
+        numberedCube[face] = grid
 
-    return "".join(parts)
+    appliers = {}
+    for move in moves:
+        testCube = copyCube(numberedCube)
+        applyMove(testCube, move)
+        perm = cubeToTuple(testCube)
+        appliers[move] = itemgetter(*perm)
+
+    _MOVE_APPLIER_CACHE[cacheKey] = appliers
+    return appliers
 
 
 # Check if every face has only one matching color across all its stickers
