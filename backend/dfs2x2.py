@@ -16,7 +16,7 @@ from backend.state import copyCube, isSolved
 from backend.validate import validate2x2Cube
 
 DEFAULT_TIME_LIMIT = 10.0
-DEFAULT_STATE_LIMIT = 200000
+DEFAULT_STATE_LIMIT = None
 MAX_RECORDED_EVENTS = 250
 
 CACHE_DIR = os.path.join(os.path.dirname(__file__), "cache")
@@ -306,7 +306,7 @@ def solveDfs2x2(
         pRow = permMove[pIdx]
 
         for mIdx in nextIndices[lastMoveIdx]:
-            if explored[0] >= maxStates:
+            if maxStates is not None and explored[0] >= maxStates:
                 stopReason[0] = "state_limit"
                 addDfs2x2Event(events, "limit", TWO_WAY_2X2_MOVES[mIdx], depth, pathStack, reason="state_limit", maxEvents=maxEvents, truncatedRef=truncated)
                 return False

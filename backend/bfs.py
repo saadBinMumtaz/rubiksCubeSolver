@@ -1,6 +1,6 @@
 import time
 
-from backend.cube import createSolvedCube, getCubeSize
+from backend.cube import FACE_ORDER, createSolvedCube, getCubeSize
 from backend.hashTable import HashTable
 from backend.moves import applyMove, applyMoves, getInverseMove, parseMove
 from backend.queue import Queue
@@ -190,27 +190,40 @@ def expandTwoWayLevel(
     return None, None, None, explored
 
 
-# Solve any valid 2x2 cube using Two-Way BFS (forward from start, backward from goal)
+# Build the solved 3x3 cube matching the input cube's 6 center stickers (handles inner-layer turns)
+def build3x3GoalFromCenters(cube):
+    return {
+        face: [[cube[face][1][1] for _ in range(3)] for _ in range(3)]
+        for face in FACE_ORDER
+    }
+
+
+# Solve any valid 2x2 or shallow 3x3 cube using Two-Way BFS (forward from start, backward from goal)
 def solveTwoWayBfs(
     cube,
     maxSeconds=DEFAULT_TIME_LIMIT,
-    maxStates=DEFAULT_STATE_LIMIT,
+    maxStates=None,
 ):
     startTime = time.perf_counter()
     workCube = copyCube(cube)
+    size = getCubeSize(workCube)
 
-    ok, _ = validate2x2Cube(workCube)
-    if not ok:
-        elapsed = round(time.perf_counter() - startTime, 6)
-        return {
-            "moves": [],
-            "events": [],
-            "explored": 0,
-            "seconds": elapsed,
-            "status": "invalid",
-            "method": "two_way_bfs",
-            "truncated": False,
-        }
+    if maxStates is None:
+        maxStates = 250000 if size == 3 else DEFAULT_STATE_LIMIT
+
+    if size == 2:
+        ok, _ = validate2x2Cube(workCube)
+        if not ok:
+            elapsed = round(time.perf_counter() - startTime, 6)
+            return {
+                "moves": [],
+                "events": [],
+                "explored": 0,
+                "seconds": elapsed,
+                "status": "invalid",
+                "method": "two_way_bfs",
+                "truncated": False,
+            }
 
     if isSolved(workCube):
         elapsed = round(time.perf_counter() - startTime, 6)
@@ -224,10 +237,29 @@ def solveTwoWayBfs(
             "truncated": False,
         }
 
-    goalCube = build2x2GoalFromFixedCorner(workCube)
+    if size == 2:
+        goalCube = build2x2GoalFromFixedCorner(workCube)
+        allowedMoves = TWO_WAY_2X2_MOVES
+        tableCap = 4096
+    elif size == 3:
+        goalCube = build3x3GoalFromCenters(workCube)
+        allowedMoves = getAllowedMoves(3)
+        tableCap = 32768
+    else:
+        elapsed = round(time.perf_counter() - startTime, 6)
+        return {
+            "moves": [],
+            "events": [],
+            "explored": 0,
+            "seconds": elapsed,
+            "status": "unsupported",
+            "method": "two_way_bfs",
+            "truncated": False,
+        }
+
     startState = cubeToTuple(workCube)
     goalState = cubeToTuple(goalCube)
-    moveTable = buildBfsMoveTable(2, TWO_WAY_2X2_MOVES)
+    moveTable = buildBfsMoveTable(size, allowedMoves)
 
     fwdRoot = TreeNode(startState)
     bwdRoot = TreeNode(goalState)
@@ -237,8 +269,8 @@ def solveTwoWayBfs(
     fwdQueue.enqueue(fwdRoot)
     bwdQueue.enqueue(bwdRoot)
 
-    fwdVisited = HashTable(capacity=4096)
-    bwdVisited = HashTable(capacity=4096)
+    fwdVisited = HashTable(capacity=tableCap)
+    bwdVisited = HashTable(capacity=tableCap)
     fwdVisited.add(startState, fwdRoot)
     bwdVisited.add(goalState, bwdRoot)
 

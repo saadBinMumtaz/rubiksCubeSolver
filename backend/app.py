@@ -1,10 +1,11 @@
 from flask import Flask, jsonify, request
 
 from backend.bfs import solveBfs, solveTwoWayBfs
-from backend.compare import compareSolvers
+from backend.compare import LEARN_3X3_MAX_MOVES, compareSolvers
 from backend.cube import FACE_ORDER, createSolvedCube
 from backend.dfs import solveDfs
 from backend.dfs2x2 import solveDfs2x2
+from backend.dfs3x3 import solveDfs3x3
 from backend.kociemba import solveKociemba
 from backend.moves import applyMove, applyMoves
 from backend.reverse import solveReverse
@@ -186,23 +187,32 @@ def solveCubeRoute():
     if size >= 4 and method != "reverse":
         return jsonify({"error": f"Only Reverse is supported for {size}x{size} cubes"}), 400
 
+    # 3x3 Two-Way BFS and IDA* DFS are capped at LEARN_3X3_MAX_MOVES (8) moves so they never time out
+    if size == 3 and method in ("bfs", "dfs") and len(historyMoves) > LEARN_3X3_MAX_MOVES:
+        return jsonify({
+            "error": (
+                f"3x3 {method.upper()} supports up to {LEARN_3X3_MAX_MOVES} moves "
+                f"(cube has {len(historyMoves)}). Use Full Solve or a shorter scramble."
+            )
+        }), 400
+
     # Full Solve (Kociemba Two-Phase) is for 3x3 only
     if method == "full_solve":
         if size != 3:
             return jsonify({"error": "Full Solve is only available for 3x3 cubes"}), 400
-        result = solveKociemba(cube, maxSeconds=maxSeconds)
+        result = solveKociemba(cube, maxSeconds=max(maxSeconds, 10.0))
         return jsonify(result), 200
 
     if method == "bfs":
         if size == 2:
-            result = solveTwoWayBfs(cube, maxSeconds=maxSeconds)
+            result = solveTwoWayBfs(cube, maxSeconds=max(maxSeconds, 10.0))
         else:
-            result = solveBfs(cube, maxSeconds=maxSeconds)
+            result = solveTwoWayBfs(cube, maxSeconds=max(maxSeconds, 10.0), maxStates=250000)
     elif method == "dfs":
         if size == 2:
-            result = solveDfs2x2(cube, maxSeconds=maxSeconds)
+            result = solveDfs2x2(cube, maxSeconds=max(maxSeconds, 10.0))
         else:
-            result = solveDfs(cube, maxSeconds=maxSeconds)
+            result = solveDfs3x3(cube, maxDepth=LEARN_3X3_MAX_MOVES, maxSeconds=max(maxSeconds, 10.0))
     else:
         result = solveReverse(cube, historyMoves)
 

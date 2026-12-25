@@ -24,6 +24,7 @@ import VisitedView from "./VisitedView.jsx";
 
 const FACE_ORDER = ["U", "R", "F", "D", "L", "B"];
 const SCRAMBLE_LIMITS = { 2: 20, 3: 20, 4: 40, 5: 40 };
+const LEARN_3X3_MAX_MOVES = 8;
 const SPEED_OPTIONS = [
   { label: "0.5x", ms: 900 },
   { label: "1x", ms: 450 },
@@ -180,10 +181,12 @@ function App() {
 
   const isLocked = isBusy || isPlaying;
   const is3x3LearnMode = cubeSize === 3 && (solverMethod === "bfs" || solverMethod === "dfs");
-  const maxScramble = is3x3LearnMode ? 4 : SCRAMBLE_LIMITS[cubeSize] || 20;
-  const scramblePresets = is3x3LearnMode ? [1, 2, 3, 4] : [3, 5, 10, maxScramble];
+  const maxScramble = is3x3LearnMode ? LEARN_3X3_MAX_MOVES : SCRAMBLE_LIMITS[cubeSize] || 20;
+  const scramblePresets = is3x3LearnMode ? [2, 4, 6, 8] : [3, 5, 10, maxScramble];
   const activeHistoryMoves = historyIndex >= 0 ? moveHistory.slice(0, historyIndex + 1) : [];
   const manualMoveCount = Math.max(0, activeHistoryMoves.length - generatedScrambleCount);
+  const totalCubeMoves = activeHistoryMoves.length;
+  const isOverSolverLimit = is3x3LearnMode && totalCubeMoves > LEARN_3X3_MAX_MOVES;
 
   const events = solveResult && Array.isArray(solveResult.events) ? solveResult.events : [];
   const solutionMoves = solveResult && Array.isArray(solveResult.moves) ? solveResult.moves : [];
@@ -229,8 +232,8 @@ function App() {
   }, [cubeSize, solverMethod]);
 
   useEffect(() => {
-    if (is3x3LearnMode && scrambleLength > 4) {
-      setScrambleLength(3);
+    if (is3x3LearnMode && scrambleLength > LEARN_3X3_MAX_MOVES) {
+      setScrambleLength(6);
     } else if (!is3x3LearnMode && scrambleLength > maxScramble) {
       setScrambleLength(maxScramble);
     }
@@ -470,11 +473,13 @@ function App() {
     }
   }
 
-  async function handleScramble() {
+  async function handleScramble(overrideLen = null) {
     if (isLocked || inFlightRef.current) return;
     inFlightRef.current = true;
     const reqId = ++requestIdRef.current;
-    const targetLen = is3x3LearnMode ? Math.min(scrambleLength, 4) : scrambleLength;
+    const chosenLen = typeof overrideLen === "number" ? overrideLen : scrambleLength;
+    const targetLen = is3x3LearnMode ? Math.min(chosenLen, LEARN_3X3_MAX_MOVES) : chosenLen;
+    if (typeof overrideLen === "number") setScrambleLength(targetLen);
     setIsBusy(true);
     setBusyLabel(`Scrambling ${cubeSize}x${cubeSize} (${targetLen} moves)...`);
     setErrorText("");
@@ -603,7 +608,7 @@ function App() {
   }
 
   async function handleSolve() {
-    if (isLocked || inFlightRef.current) return;
+    if (isLocked || inFlightRef.current || isOverSolverLimit) return;
     if (!cubeState) {
       setErrorText("Cannot reach the CubeMaster backend. Start it with: py -m backend.app");
       return;
@@ -611,7 +616,7 @@ function App() {
 
     inFlightRef.current = true;
     const reqId = ++requestIdRef.current;
-    const timeoutSec = solverMethod === "full_solve" ? 10.0 : 4.0;
+    const timeoutSec = cubeSize === 3 ? 10.0 : 6.0;
     const label = solverMethod === "full_solve" ? "Full Solve" : solverMethod.toUpperCase();
     setIsBusy(true);
     setBusyLabel(`Running ${label}...`);
@@ -666,7 +671,7 @@ function App() {
 
     try {
       const startCube = solveStartCube || cubeState;
-      const report = await compareCube(startCube, activeHistoryMoves, 4.0);
+      const report = await compareCube(startCube, activeHistoryMoves, 10.0);
       if (requestIdRef.current !== reqId) return;
       setComparisonResult(report);
       setBottomPanelTab("compare");
@@ -766,9 +771,34 @@ function App() {
                 {cubeSize}x{cubeSize} supports Reverse only.
               </div>
             )}
-            {is3x3LearnMode && (
+            {is3x3LearnMode && !isOverSolverLimit && (
               <div className="mode-note">
-                3x3 Learn mode: plain {solverMethod.toUpperCase()} (1-4 move scrambles).
+                3x3 Learn mode: {solverMethod === "bfs" ? "Two-Way BFS" : "IDA* DFS"} (up to {LEARN_3X3_MAX_MOVES} moves).
+              </div>
+            )}
+            {isOverSolverLimit && (
+              <div className="limit-banner" role="status">
+                <div>
+                  3x3 {solverMethod.toUpperCase()} supports up to {LEARN_3X3_MAX_MOVES} moves (cube has {totalCubeMoves}).
+                </div>
+                <div className="btn-row" style={{ marginTop: "6px" }}>
+                  <button
+                    type="button"
+                    className="speed-btn active"
+                    disabled={isLocked}
+                    onClick={() => setSolverMethod("full_solve")}
+                  >
+                    Use Full Solve
+                  </button>
+                  <button
+                    type="button"
+                    className="speed-btn"
+                    disabled={isLocked}
+                    onClick={() => handleScramble(6)}
+                  >
+                    New short scramble
+                  </button>
+                </div>
               </div>
             )}
 
@@ -792,7 +822,7 @@ function App() {
                 type="button"
                 className="action-btn secondary"
                 disabled={isLocked}
-                onClick={handleScramble}
+                onClick={() => handleScramble()}
               >
                 Scramble
               </button>
@@ -807,7 +837,12 @@ function App() {
               <button
                 type="button"
                 className="action-btn primary"
-                disabled={isLocked}
+                disabled={isLocked || isOverSolverLimit}
+                title={
+                  isOverSolverLimit
+                    ? `3x3 ${solverMethod.toUpperCase()} supports up to ${LEARN_3X3_MAX_MOVES} moves`
+                    : "Solve cube"
+                }
                 onClick={handleSolve}
               >
                 {isBusy ? "Solving..." : "Solve"}

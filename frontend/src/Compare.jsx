@@ -31,7 +31,8 @@ const valueStyle = {
   color: "var(--text-main)",
 };
 
-function formatStatus(status) {
+function formatStatus(status, message = "") {
+  if (status === "skipped") return message || "Not run";
   if (status === "solved") return "Solved";
   if (status === "depth_limit") return "Depth Limit";
   if (status === "state_limit") return "State Limit";
@@ -41,7 +42,7 @@ function formatStatus(status) {
 }
 
 function getStatusColor(status) {
-  if (status === "solved") return "#2b2d42";
+  if (status === "solved" || status === "skipped") return "#2b2d42";
   if (status === "depth_limit" || status === "state_limit" || status === "time_limit" || status === "failed") {
     return "#ef233c";
   }
@@ -136,15 +137,17 @@ export function CompareTable({ rows = [] }) {
                 {getRowLabel(row)}
               </td>
               <td style={{ ...tdStyle, color: getStatusColor(row.status), fontWeight: 600 }}>
-                {formatStatus(row.status)}
+                {formatStatus(row.status, row.message)}
               </td>
               <td style={tdStyle}>
-                {typeof row.moveCount === "number" ? row.moveCount : "-"}
+                {row.status === "skipped" || typeof row.moveCount !== "number" ? "-" : row.moveCount}
               </td>
               <td style={tdStyle}>
-                {typeof row.explored === "number" ? row.explored.toLocaleString() : "-"}
+                {row.status === "skipped" || typeof row.explored !== "number"
+                  ? "-"
+                  : row.explored.toLocaleString()}
               </td>
-              <td style={tdStyle}>{formatSeconds(row.seconds)}</td>
+              <td style={tdStyle}>{row.status === "skipped" ? "-" : formatSeconds(row.seconds)}</td>
             </tr>
           ))}
         </tbody>
@@ -277,11 +280,12 @@ function formatMetricValue(row, metricKey) {
 export function CompareBarChart({ rows = [] }) {
   const [metric, setMetric] = useState("explored");
 
-  if (!rows || rows.length === 0) {
+  const activeRows = (rows || []).filter((r) => r.status !== "skipped");
+  if (activeRows.length === 0) {
     return null;
   }
 
-  const values = rows.map((row) => (typeof row[metric] === "number" ? row[metric] : 0));
+  const values = activeRows.map((row) => (typeof row[metric] === "number" ? row[metric] : 0));
   const maxVal = Math.max(...values, 0);
 
   return (
@@ -300,7 +304,7 @@ export function CompareBarChart({ rows = [] }) {
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-        {rows.map((row) => {
+        {activeRows.map((row) => {
           const rawVal = typeof row[metric] === "number" ? row[metric] : 0;
           const percent =
             maxVal > 0 ? Math.max(rawVal > 0 ? 4 : 0, (rawVal / maxVal) * 100) : 0;

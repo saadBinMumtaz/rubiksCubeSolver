@@ -42,24 +42,20 @@ const kbdStyle = {
 
 const ALGORITHMS = [
   {
-    name: "BFS (Breadth-First Search — 3x3 Learn)",
-    text: "Explores moves level by level using a FIFO Queue and a Hash Table of visited states. Always finds the shortest move sequence on 1-4 move scrambles.",
+    name: "Two-Way BFS (2x2 any scramble, 3x3 up to 8 moves)",
+    text: "Searches forward from the scrambled cube and backward from the solved cube at the same time using our FIFO Queue and Hash Table. Stops as soon as both frontiers meet in the middle, guaranteeing the shortest move sequence.",
   },
   {
-    name: "Two-Way BFS (2x2)",
-    text: "Searches forward from the scrambled cube and backward from the solved cube at the same time. Stops as soon as both frontiers meet in the middle.",
+    name: "DFS / IDA* (2x2 any scramble, 3x3 up to 8 moves)",
+    text: "Iterative-deepening depth-first search on our LIFO Stack with BFS-built pruning tables. Dives down promising branches, undoes dead-end moves (backtracking), and skips branches that cannot finish within the depth bound.",
   },
   {
-    name: "DFS / IDA* (Depth-First Search)",
-    text: "Dives down one move branch on a LIFO Stack and undoes dead-end moves (backtracking). On 2x2 it uses iterative deepening with BFS-built pruning tables to solve any scramble; on 3x3 Learn it runs plain DFS on 1-4 move scrambles.",
+    name: "Two-Phase (Full Solve — 3x3, any scramble or manual turns)",
+    text: "Our own Kociemba two-phase solver. Phase 1 uses IDA* with BFS-built pruning tables to reach the G1 subgroup (only U, D, R2, L2, F2, B2 needed), and Phase 2 solves inside G1 to the goal. Handles outer and inner-layer turns.",
   },
   {
-    name: "Two-Phase (Full Solve — 3x3)",
-    text: "Our own Kociemba two-phase solver. Phase 1 uses IDA* with BFS-built pruning tables to reach the G1 subgroup (only U, D, R2, L2, F2, B2 needed), and Phase 2 solves inside G1 to the goal.",
-  },
-  {
-    name: "Reverse (4x4 & 5x5)",
-    text: "Pushes recorded scramble and manual moves onto a LIFO Stack and pops their inverse moves one by one.",
+    name: "Reverse (4x4 & 5x5, also available on 2x2 & 3x3)",
+    text: "Pushes recorded scramble and manual moves onto our LIFO Stack and pops their inverse moves one by one.",
   },
 ];
 

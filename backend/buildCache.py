@@ -3,6 +3,7 @@
 import time
 
 from backend.dfs2x2 import get2x2Tables
+from backend.dfs3x3 import getDfs3Tables
 from backend.kociemba import getKociembaTables
 
 
@@ -16,6 +17,11 @@ def buildAllCaches():
     getKociembaTables()
     t3x3 = time.perf_counter() - t1
     print(f"3x3 Kociemba pruning cache ready in {t3x3:.3f}s")
+
+    t2 = time.perf_counter()
+    getDfs3Tables()
+    tDfs3 = time.perf_counter() - t2
+    print(f"3x3 IDA* DFS pruning cache ready in {tDfs3:.3f}s")
 
 
 if __name__ == "__main__":
