@@ -1,6 +1,8 @@
 from backend.bfs import solveBfs, solveTwoWayBfs
 from backend.cube import createSolvedCube, getCubeSize
 from backend.dfs import solveDfs
+from backend.dfs2x2 import solveDfs2x2
+from backend.kociemba import solveKociemba
 from backend.moves import applyMoves
 from backend.reverse import solveReverse
 from backend.state import copyCube, isSolved
@@ -10,6 +12,8 @@ from backend.state import copyCube, isSolved
 def getSolverLabel(method):
     if method == "two_way_bfs":
         return "Two-way BFS"
+    if method == "full_solve":
+        return "Full Solve"
     if method == "reverse":
         return "Reverse"
     return method.upper()
@@ -76,14 +80,15 @@ def compareSolvers(
 
     if size == 2:
         bfsResult = solveTwoWayBfs(copyCube(cube), maxSeconds=maxSeconds, maxStates=maxStates)
+        dfsResult = solveDfs2x2(copyCube(cube), maxSeconds=maxSeconds, maxStates=maxStates)
     else:
         bfsResult = solveBfs(copyCube(cube), maxSeconds=maxSeconds, maxStates=maxStates)
-    dfsResult = solveDfs(
-        copyCube(cube),
-        maxDepth=maxDepth,
-        maxSeconds=maxSeconds,
-        maxStates=maxStates,
-    )
+        dfsResult = solveDfs(
+            copyCube(cube),
+            maxDepth=maxDepth,
+            maxSeconds=maxSeconds,
+            maxStates=maxStates,
+        )
     reverseResult = solveReverse(copyCube(cube), movesHistory)
 
     results = {
@@ -97,6 +102,11 @@ def compareSolvers(
         buildSummaryRow(dfsResult),
         buildSummaryRow(reverseResult),
     ]
+
+    if size == 3:
+        fullResult = solveKociemba(copyCube(cube), maxSeconds=maxSeconds)
+        results["full_solve"] = fullResult
+        summary.append(buildSummaryRow(fullResult))
 
     return {
         "size": size,
@@ -115,11 +125,12 @@ if __name__ == "__main__":
 
     report3 = compareSolvers(cube3, historyMoves=scramble3, maxDepth=2)
     assert report3["size"] == 3
-    assert set(report3["results"].keys()) == {"bfs", "dfs", "reverse"}
-    assert len(report3["summary"]) == 3
+    assert set(report3["results"].keys()) == {"bfs", "dfs", "reverse", "full_solve"}
+    assert len(report3["summary"]) == 4
     assert report3["summary"][0]["label"] == "BFS"
+    assert report3["summary"][3]["label"] == "Full Solve"
 
-    for method in ["bfs", "dfs", "reverse"]:
+    for method in ["bfs", "dfs", "reverse", "full_solve"]:
         assert report3["results"][method]["status"] == "solved"
 
     # Compare all three solvers on a 2x2 scramble (must use Two-way BFS for the BFS row)

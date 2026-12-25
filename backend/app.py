@@ -4,6 +4,8 @@ from backend.bfs import solveBfs, solveTwoWayBfs
 from backend.compare import compareSolvers
 from backend.cube import FACE_ORDER, createSolvedCube
 from backend.dfs import solveDfs
+from backend.dfs2x2 import solveDfs2x2
+from backend.kociemba import solveKociemba
 from backend.moves import applyMove, applyMoves
 from backend.reverse import solveReverse
 from backend.scramble import SCRAMBLE_LIMITS, generateScramble
@@ -12,7 +14,7 @@ from backend.validate import checkColorCounts, validate2x2Cube
 
 # Supported cube sizes and solver methods in CubeMaster
 ALLOWED_SIZES = [2, 3, 4, 5]
-ALLOWED_SOLVERS = ["bfs", "dfs", "reverse"]
+ALLOWED_SOLVERS = ["bfs", "dfs", "reverse", "full_solve"]
 DEFAULT_INTERACTIVE_SECONDS = 4.0
 
 # Create the Flask web server for CubeMaster
@@ -160,7 +162,7 @@ def scrambleCubeRoute():
     }), 200
 
 
-# Solve a cube using BFS (Two-Way BFS on 2x2), DFS, or Reverse
+# Solve a cube using the requested solver (strict per-size rules, never silent fallback)
 @app.route("/cube/solve", methods=["POST"])
 def solveCubeRoute():
     data = request.get_json(silent=True) or {}
@@ -171,7 +173,7 @@ def solveCubeRoute():
 
     method = data.get("method", "bfs")
     if not isinstance(method, str) or method not in ALLOWED_SOLVERS:
-        return jsonify({"error": "Method must be 'bfs', 'dfs', or 'reverse'"}), 400
+        return jsonify({"error": "Method must be 'bfs', 'dfs', 'full_solve', or 'reverse'"}), 400
 
     historyMoves = data.get("historyMoves", [])
     if not isinstance(historyMoves, list) or any(not isinstance(m, str) for m in historyMoves):
@@ -180,13 +182,27 @@ def solveCubeRoute():
     maxSeconds = parseMaxSeconds(data)
     size = len(cube["U"])
 
+    # 4x4 and 5x5 support Reverse only
+    if size >= 4 and method != "reverse":
+        return jsonify({"error": f"Only Reverse is supported for {size}x{size} cubes"}), 400
+
+    # Full Solve (Kociemba Two-Phase) is for 3x3 only
+    if method == "full_solve":
+        if size != 3:
+            return jsonify({"error": "Full Solve is only available for 3x3 cubes"}), 400
+        result = solveKociemba(cube, maxSeconds=maxSeconds)
+        return jsonify(result), 200
+
     if method == "bfs":
         if size == 2:
             result = solveTwoWayBfs(cube, maxSeconds=maxSeconds)
         else:
             result = solveBfs(cube, maxSeconds=maxSeconds)
     elif method == "dfs":
-        result = solveDfs(cube, maxSeconds=maxSeconds)
+        if size == 2:
+            result = solveDfs2x2(cube, maxSeconds=maxSeconds)
+        else:
+            result = solveDfs(cube, maxSeconds=maxSeconds)
     else:
         result = solveReverse(cube, historyMoves)
 
