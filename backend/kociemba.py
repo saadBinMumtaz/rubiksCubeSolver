@@ -752,7 +752,7 @@ if __name__ == "__main__":
     # Verify 10 random 20-move 3x3 scrambles
     for seed in range(10):
         cube, _ = scrambleCube(3, length=20, seed=seed)
-        res = solveKociemba(cube, maxSeconds=10.0, maxStates=500000)
+        res = solveKociemba(cube, maxSeconds=10.0)
         assert res["status"] == "solved", f"Seed {seed} failed: {res['status']}"
         check = copyCube(cube)
         for m in res["moves"]:

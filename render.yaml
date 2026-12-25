@@ -6,7 +6,7 @@ services:
   - type: web
     name: cubemaster-api
     env: python
-    buildCommand: pip install -r backend/requirements.txt
+    buildCommand: pip install -r backend/requirements.txt && python -m backend.buildCache
     startCommand: gunicorn backend.app:app
     healthCheckPath: /health
 
