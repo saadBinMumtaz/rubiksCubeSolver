@@ -6,6 +6,7 @@ services:
   - type: web
     name: saad-cubemaster-api
     env: python
+    plan: free
     buildCommand: pip install -r backend/requirements.txt && python -m backend.buildCache
     startCommand: gunicorn --workers 1 --timeout 120 backend.app:app
     healthCheckPath: /health
