@@ -54,8 +54,8 @@ const ALGORITHMS = [
     text: "Our own Kociemba two-phase solver. Phase 1 uses IDA* with BFS-built pruning tables to reach the G1 subgroup (only U, D, R2, L2, F2, B2 needed), and Phase 2 solves inside G1 to the goal. Handles outer and inner-layer turns.",
   },
   {
-    name: "Reverse (4x4 & 5x5, also available on 2x2 & 3x3)",
-    text: "Pushes recorded scramble and manual moves onto our LIFO Stack and pops their inverse moves one by one.",
+    name: "Undo scramble (not a search — 4x4 & 5x5 only option, also on 2x2 & 3x3)",
+    text: "Not a search algorithm: pushes recorded scramble and manual moves onto our LIFO Stack and pops their inverse moves one by one. On 4x4 and 5x5 cubes, only Undo scramble is available.",
   },
 ];
 

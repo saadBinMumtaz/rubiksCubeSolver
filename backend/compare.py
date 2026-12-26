@@ -18,7 +18,7 @@ def getSolverLabel(method):
     if method == "full_solve":
         return "Full Solve"
     if method == "reverse":
-        return "Reverse"
+        return "Undo scramble (not a search)"
     if method == "dfs":
         return "DFS (IDA*)"
     return method.upper()

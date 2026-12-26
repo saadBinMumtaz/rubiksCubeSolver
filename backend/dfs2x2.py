@@ -11,13 +11,14 @@ from backend.cube import createSolvedCube
 from backend.hashTable import HashTable
 from backend.moves import applyMove, getInverseMove
 from backend.queue import Queue
+from backend.replay import DepthStatsTracker, MAX_KEY_STEPS, capKeyEvents
 from backend.stack import Stack
 from backend.state import copyCube, isSolved
 from backend.validate import validate2x2Cube
 
 DEFAULT_TIME_LIMIT = 10.0
 DEFAULT_STATE_LIMIT = None
-MAX_RECORDED_EVENTS = 250
+MAX_RECORDED_EVENTS = MAX_KEY_STEPS
 
 CACHE_DIR = os.path.join(os.path.dirname(__file__), "cache")
 CACHE_PATH = os.path.join(CACHE_DIR, "pruning_2x2.pkl")
@@ -201,7 +202,7 @@ def get2x2Tables():
     return _TABLES_CACHE
 
 
-def addDfs2x2Event(events, eventType, move, depth, pathStack, inverse=None, reason=None, maxEvents=MAX_RECORDED_EVENTS, truncatedRef=None):
+def addDfs2x2Event(events, eventType, move, depth, pathStack, inverse=None, reason=None, milestone=None, heuristic=None, bound=None, maxEvents=MAX_RECORDED_EVENTS, truncatedRef=None):
     isFinal = eventType in ("solved", "limit")
     if len(events) >= maxEvents:
         if truncatedRef is not None:
@@ -218,6 +219,12 @@ def addDfs2x2Event(events, eventType, move, depth, pathStack, inverse=None, reas
         "reason": reason,
         "stack": pathStack.toList(),
     }
+    if milestone is not None:
+        entry["milestone"] = milestone
+    if heuristic is not None:
+        entry["heuristic"] = heuristic
+    if bound is not None:
+        entry["bound"] = bound
 
     if len(events) >= maxEvents:
         events[-1] = entry
@@ -284,6 +291,11 @@ def solveDfs2x2(
     truncated = [False]
     explored = [1]
     stopReason = [None]
+    depthStats = DepthStatsTracker()
+    depthStats.recordGenerated(0, 1)
+    sampleCounts = {}
+
+    addDfs2x2Event(events, "push", None, 0, pathStack, milestone="start", maxEvents=maxEvents, truncatedRef=truncated)
 
     def search(oIdx, pIdx, depth, bound, lastMoveIdx):
         if stopReason[0] is not None:
@@ -295,11 +307,17 @@ def solveDfs2x2(
             h = hp
 
         if depth + h > bound:
+            depthStats.recordPruned(depth)
+            pKey = ("prune", depth)
+            if sampleCounts.get(pKey, 0) < 1 and depth > 0:
+                sampleCounts[pKey] = 1
+                topMove = None if pathStack.isEmpty() else pathStack.peek()
+                addDfs2x2Event(events, "prune", topMove, depth, pathStack, milestone="prune", heuristic=h, bound=bound, maxEvents=maxEvents, truncatedRef=truncated)
             return False
 
         if oIdx == 0 and pIdx == 0:
             topMove = None if pathStack.isEmpty() else pathStack.peek()
-            addDfs2x2Event(events, "solved", topMove, depth, pathStack, maxEvents=maxEvents, truncatedRef=truncated)
+            addDfs2x2Event(events, "solved", topMove, depth, pathStack, milestone="solved", maxEvents=maxEvents, truncatedRef=truncated)
             return True
 
         oRow = oriMove[oIdx]
@@ -320,8 +338,12 @@ def solveDfs2x2(
             move = TWO_WAY_2X2_MOVES[mIdx]
             pathStack.push(move)
             explored[0] += 1
-            if len(events) < maxEvents:
-                addDfs2x2Event(events, "push", move, depth + 1, pathStack, maxEvents=maxEvents, truncatedRef=truncated)
+            depthStats.recordGenerated(depth + 1)
+            dKey = ("push", depth + 1)
+            cnt = sampleCounts.get(dKey, 0)
+            if cnt < 2:
+                sampleCounts[dKey] = cnt + 1
+                addDfs2x2Event(events, "push", move, depth + 1, pathStack, milestone="new_depth" if cnt == 0 else "sample", bound=bound, maxEvents=maxEvents, truncatedRef=truncated)
             else:
                 truncated[0] = True
 
@@ -329,8 +351,10 @@ def solveDfs2x2(
                 return True
 
             lastMove = pathStack.pop()
-            if len(events) < maxEvents:
-                addDfs2x2Event(events, "backtrack", lastMove, depth, pathStack, inverse=inverses[mIdx], maxEvents=maxEvents, truncatedRef=truncated)
+            bKey = ("bt", depth)
+            if sampleCounts.get(bKey, 0) < 1:
+                sampleCounts[bKey] = 1
+                addDfs2x2Event(events, "backtrack", lastMove, depth, pathStack, inverse=inverses[mIdx], milestone="backtrack", maxEvents=maxEvents, truncatedRef=truncated)
             else:
                 truncated[0] = True
 
@@ -349,6 +373,7 @@ def solveDfs2x2(
         if stopReason[0] is not None:
             break
 
+    events = capKeyEvents(events, maxSteps=maxEvents)
     elapsed = round(time.perf_counter() - startTime, 6)
     status = "solved" if found else (stopReason[0] or "depth_limit")
 
@@ -360,7 +385,8 @@ def solveDfs2x2(
         "status": status,
         "method": "dfs",
         "alreadySolved": False,
-        "truncated": truncated[0],
+        "truncated": truncated[0] or explored[0] > len(events),
+        "depthStats": depthStats.toList(),
     }
 
 

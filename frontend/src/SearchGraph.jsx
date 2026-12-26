@@ -274,12 +274,12 @@ function buildBfsFlow(events, stepCount, size, expandedParents, replayMode, solu
 
   for (let i = 0; i < end; i++) {
     const ev = events[i];
-    if ((ev.type === "enqueue" || ev.type === "solved") && ev.stateKey) {
+    if ((ev.type === "enqueue" || ev.type === "solved" || ev.type === "meet") && ev.stateKey) {
       if (!nodesByKey[ev.stateKey]) {
         nodesByKey[ev.stateKey] = {
           id: ev.stateKey,
           parentId: ev.parentKey || null,
-          move: ev.move || (ev.side === "backward" ? "GOAL" : "START"),
+          move: ev.type === "meet" ? `${ev.move || ""} (MEET)`.trim() : ev.move || (ev.side === "backward" ? "GOAL" : "START"),
           depth: ev.depth || 0,
           side: ev.side || "forward",
           stateKey: ev.stateKey,

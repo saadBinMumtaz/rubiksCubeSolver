@@ -206,8 +206,8 @@ p {
 .cube-pane {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 14px 16px;
   border-right: 1px solid var(--lavender-grey);
   background-color: var(--bg-card);
   min-width: 0;
@@ -218,8 +218,8 @@ p {
 .graph-pane {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 16px;
+  gap: 12px;
+  padding: 14px 18px;
   background-color: var(--bg-page);
   min-width: 0;
   min-height: 0;
@@ -432,8 +432,8 @@ p {
 
 .right-body {
   display: grid;
-  grid-template-rows: minmax(280px, 1.8fr) minmax(150px, 1fr);
-  gap: 10px;
+  grid-template-rows: minmax(300px, 2.05fr) minmax(165px, 1fr);
+  gap: 12px;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -442,8 +442,8 @@ p {
 .graph-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px;
+  gap: 8px;
+  padding: 12px 14px;
   background-color: var(--bg-card);
   border: 1px solid var(--lavender-grey);
   border-radius: var(--radius);
@@ -505,18 +505,33 @@ p {
   color: var(--space-indigo);
 }
 
-.explain-line {
-  padding: 6px 10px;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--space-indigo);
+.explain-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 12px;
   background-color: var(--platinum);
   border-left: 4px solid var(--punch-red);
   border-radius: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.explain-row {
+  font-size: 0.8rem;
+  color: var(--space-indigo);
+  line-height: 1.35;
+}
+
+.explain-label {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--space-indigo);
+}
+
+.structure-split {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 14px;
+  align-items: start;
 }
 
 .panel-card {
@@ -853,8 +868,8 @@ p {
     height: 360px;
   }
 
-  .explain-line {
-    white-space: normal;
+  .structure-split {
+    grid-template-columns: 1fr;
   }
 
   .dsa-section {

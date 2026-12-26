@@ -9,14 +9,15 @@ import time
 from backend.cube import createSolvedCube
 from backend.moves import applyMove, getInverseMove
 from backend.queue import Queue
+from backend.replay import DepthStatsTracker, MAX_KEY_STEPS, capKeyEvents
 from backend.stack import Stack
 from backend.state import copyCube, isSolved
 
 DEFAULT_TIME_LIMIT = 10.0
 # IDA* uses O(depth) memory (no state table growth), so let maxSeconds govern by default
 DEFAULT_STATE_LIMIT = None
-MAX_RECORDED_EVENTS = 250
-MAX_PHASE_EVENTS = 125
+MAX_RECORDED_EVENTS = MAX_KEY_STEPS
+MAX_PHASE_EVENTS = MAX_KEY_STEPS // 2
 
 CACHE_DIR = os.path.join(os.path.dirname(__file__), "cache")
 CACHE_PATH = os.path.join(CACHE_DIR, "kociemba_3x3.pkl")
@@ -465,8 +466,8 @@ def getKociembaTables():
     return _TABLES_CACHE
 
 
-def addKociembaEvent(events, eventType, move, depth, pathStack, phase=1, inverse=None, reason=None, maxEvents=MAX_RECORDED_EVENTS, truncatedRef=None):
-    isFinal = eventType in ("solved", "limit")
+def addKociembaEvent(events, eventType, move, depth, pathStack, phase=1, inverse=None, reason=None, milestone=None, heuristic=None, bound=None, maxEvents=MAX_RECORDED_EVENTS, truncatedRef=None):
+    isFinal = eventType in ("solved", "limit", "phase1_done")
     if len(events) >= maxEvents:
         if truncatedRef is not None:
             truncatedRef[0] = True
@@ -483,6 +484,12 @@ def addKociembaEvent(events, eventType, move, depth, pathStack, phase=1, inverse
         "reason": reason,
         "stack": pathStack.toList(),
     }
+    if milestone is not None:
+        entry["milestone"] = milestone
+    if heuristic is not None:
+        entry["heuristic"] = heuristic
+    if bound is not None:
+        entry["bound"] = bound
 
     if len(events) >= maxEvents:
         events[-1] = entry
@@ -555,6 +562,12 @@ def solveKociemba(
     p2Truncated = [False]
     explored = [1]
     stopReason = [None]
+    depthStats = DepthStatsTracker()
+    depthStats.recordGenerated(0, 1)
+    p1Samples = {}
+    p2Samples = {}
+
+    addKociembaEvent(p1Events, "push", None, 0, pathStack, phase=1, milestone="start", maxEvents=phaseBudget, truncatedRef=p1Truncated)
 
     # Phase 2 IDA* search inside G1 = <U, D, R2, L2, F2, B2>
     def searchPhase2(cpIdx, epIdx, seIdx, depth, bound, lastP2Idx, p1Depth, p2Limit):
@@ -567,11 +580,17 @@ def solveKociemba(
             h = h2
 
         if depth + h > bound:
+            depthStats.recordPruned(p1Depth + depth)
+            pKey = ("prune", depth)
+            if p2Samples.get(pKey, 0) < 1 and depth > 0:
+                p2Samples[pKey] = 1
+                topMove = None if pathStack.isEmpty() else pathStack.peek()
+                addKociembaEvent(p2Events, "prune", topMove, p1Depth + depth, pathStack, phase=2, milestone="prune", heuristic=h, bound=bound, maxEvents=phaseBudget, truncatedRef=p2Truncated)
             return False
 
         if cpIdx == 0 and epIdx == 0 and seIdx == 0:
             topMove = None if pathStack.isEmpty() else pathStack.peek()
-            addKociembaEvent(p2Events, "solved", topMove, p1Depth + depth, pathStack, phase=2, maxEvents=phaseBudget, truncatedRef=p2Truncated)
+            addKociembaEvent(p2Events, "solved", topMove, p1Depth + depth, pathStack, phase=2, milestone="solved", maxEvents=phaseBudget, truncatedRef=p2Truncated)
             return True
 
         cpRow = cpMove[cpIdx]
@@ -593,8 +612,12 @@ def solveKociemba(
             moveText = PHASE2_MOVES[m2]
             pathStack.push(moveText)
             explored[0] += 1
-            if len(p2Events) < phaseBudget:
-                addKociembaEvent(p2Events, "push", moveText, p1Depth + depth + 1, pathStack, phase=2, maxEvents=phaseBudget, truncatedRef=p2Truncated)
+            depthStats.recordGenerated(p1Depth + depth + 1)
+            dKey = ("push", depth + 1)
+            cnt = p2Samples.get(dKey, 0)
+            if cnt < 2:
+                p2Samples[dKey] = cnt + 1
+                addKociembaEvent(p2Events, "push", moveText, p1Depth + depth + 1, pathStack, phase=2, milestone="new_depth" if cnt == 0 else "sample", bound=bound, maxEvents=phaseBudget, truncatedRef=p2Truncated)
             else:
                 p2Truncated[0] = True
 
@@ -602,8 +625,10 @@ def solveKociemba(
                 return True
 
             lastMove = pathStack.pop()
-            if len(p2Events) < phaseBudget:
-                addKociembaEvent(p2Events, "backtrack", lastMove, p1Depth + depth, pathStack, phase=2, inverse=inverses10[m2], maxEvents=phaseBudget, truncatedRef=p2Truncated)
+            bKey = ("bt", depth)
+            if p2Samples.get(bKey, 0) < 1:
+                p2Samples[bKey] = 1
+                addKociembaEvent(p2Events, "backtrack", lastMove, p1Depth + depth, pathStack, phase=2, inverse=inverses10[m2], milestone="backtrack", maxEvents=phaseBudget, truncatedRef=p2Truncated)
             else:
                 p2Truncated[0] = True
 
@@ -615,6 +640,7 @@ def solveKociemba(
     def tryPhase2():
         # Reset Phase 2 event buffer for this G1 entry so replay captures the winning Phase 2
         p2Events.clear()
+        p2Samples.clear()
         p2Truncated[0] = False
 
         # Apply Phase 1 cubie moves to compute exact G1 coordinates
@@ -626,10 +652,11 @@ def solveKociemba(
         udEpIdx = encodePerm8(ep[:8])
         seIdx = encodePerm4(tuple(ep[8 + i] - 8 for i in range(4)))
         p1Depth = len(p1Indices)
+        topP1Move = None if pathStack.isEmpty() else pathStack.peek()
+        addKociembaEvent(p2Events, "phase1_done", topP1Move, p1Depth, pathStack, phase=1, milestone="phase1_done", maxEvents=phaseBudget, truncatedRef=p2Truncated)
 
         if cpIdx == 0 and udEpIdx == 0 and seIdx == 0:
-            topMove = None if pathStack.isEmpty() else pathStack.peek()
-            addKociembaEvent(p2Events, "solved", topMove, p1Depth, pathStack, phase=2, maxEvents=phaseBudget, truncatedRef=p2Truncated)
+            addKociembaEvent(p2Events, "solved", topP1Move, p1Depth, pathStack, phase=2, milestone="solved", maxEvents=phaseBudget, truncatedRef=p2Truncated)
             return True
 
         # Cap Phase 2 search depth at 15 and per-attempt budget at 15k states so hard G1
@@ -669,6 +696,12 @@ def solveKociemba(
             h = h2
 
         if depth + h > bound:
+            depthStats.recordPruned(depth)
+            pKey = ("prune", depth)
+            if p1Samples.get(pKey, 0) < 1 and depth > 0:
+                p1Samples[pKey] = 1
+                topMove = None if pathStack.isEmpty() else pathStack.peek()
+                addKociembaEvent(p1Events, "prune", topMove, depth, pathStack, phase=1, milestone="prune", heuristic=h, bound=bound, maxEvents=phaseBudget, truncatedRef=p1Truncated)
             return False
 
         if tIdx == 0 and fIdx == 0 and sIdx == 0:
@@ -699,8 +732,12 @@ def solveKociemba(
             pathStack.push(moveText)
             p1Indices.append(m1)
             explored[0] += 1
-            if len(p1Events) < phaseBudget:
-                addKociembaEvent(p1Events, "push", moveText, depth + 1, pathStack, phase=1, maxEvents=phaseBudget, truncatedRef=p1Truncated)
+            depthStats.recordGenerated(depth + 1)
+            dKey = ("push", depth + 1)
+            cnt = p1Samples.get(dKey, 0)
+            if cnt < 2:
+                p1Samples[dKey] = cnt + 1
+                addKociembaEvent(p1Events, "push", moveText, depth + 1, pathStack, phase=1, milestone="new_depth" if cnt == 0 else "sample", bound=bound, maxEvents=phaseBudget, truncatedRef=p1Truncated)
             else:
                 p1Truncated[0] = True
 
@@ -709,8 +746,10 @@ def solveKociemba(
 
             p1Indices.pop()
             lastMove = pathStack.pop()
-            if len(p1Events) < phaseBudget:
-                addKociembaEvent(p1Events, "backtrack", lastMove, depth, pathStack, phase=1, inverse=inverses18[m1], maxEvents=phaseBudget, truncatedRef=p1Truncated)
+            bKey = ("bt", depth)
+            if p1Samples.get(bKey, 0) < 1:
+                p1Samples[bKey] = 1
+                addKociembaEvent(p1Events, "backtrack", lastMove, depth, pathStack, phase=1, inverse=inverses18[m1], milestone="backtrack", maxEvents=phaseBudget, truncatedRef=p1Truncated)
             else:
                 p1Truncated[0] = True
 
@@ -728,10 +767,8 @@ def solveKociemba(
         if stopReason[0] is not None:
             break
 
-    # Combine Phase 1 + Phase 2 event buffers with sequential step numbers
-    combinedEvents = p1Events + p2Events
-    for idx, ev in enumerate(combinedEvents):
-        ev["step"] = idx + 1
+    # Combine Phase 1 + Phase 2 event buffers with sequential step numbers (<= maxEvents)
+    combinedEvents = capKeyEvents(p1Events + p2Events, maxSteps=maxEvents)
 
     elapsed = round(time.perf_counter() - startTime, 6)
     status = "solved" if found else (stopReason[0] or "depth_limit")
@@ -744,7 +781,8 @@ def solveKociemba(
         "status": status,
         "method": "full_solve",
         "alreadySolved": False,
-        "truncated": p1Truncated[0] or p2Truncated[0],
+        "truncated": p1Truncated[0] or p2Truncated[0] or explored[0] > len(combinedEvents),
+        "depthStats": depthStats.toList(),
     }
 
 

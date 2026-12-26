@@ -4,6 +4,7 @@ from backend.cube import FACE_ORDER, createSolvedCube, getCubeSize
 from backend.hashTable import HashTable
 from backend.moves import applyMove, applyMoves, getInverseMove, parseMove
 from backend.queue import Queue
+from backend.replay import DepthStatsTracker, MAX_KEY_STEPS, capKeyEvents
 from backend.scramble import getAllowedMoves
 from backend.state import (
     copyCube,
@@ -19,10 +20,10 @@ from backend.tree import TreeNode, rebuildPath
 from backend.validate import validate2x2Cube
 
 
-# Default time, state, and event recording limits
+# Default time, state, and guided key-step recording limits
 DEFAULT_TIME_LIMIT = 10.0
 DEFAULT_STATE_LIMIT = 200000
-MAX_RECORDED_EVENTS = 250
+MAX_RECORDED_EVENTS = MAX_KEY_STEPS
 
 # Opposite face colors on a standard Rubik's cube
 OPPOSITE_COLOR = {
@@ -102,16 +103,22 @@ def expandTwoWayLevel(
     events=None,
     side=None,
     truncatedRef=None,
+    depthStats=None,
+    sampleCounts=None,
 ):
     levelCount = queue.getSize()
+    seenDepth = False
 
     for _ in range(levelCount):
         currentNode = queue.dequeue()
         currState = currentNode.state
-        recordEvents = events is not None and len(events) < MAX_RECORDED_EVENTS
-        currentKey = tupleToStateKey(currState) if recordEvents else None
+        childDepth = currentNode.depth + 1
+        cKey = (side, childDepth)
+        currentKey = None
 
-        if recordEvents:
+        if events is not None and not seenDepth:
+            seenDepth = True
+            currentKey = tupleToStateKey(currState)
             parentKey = None if currentNode.parent is None else tupleToStateKey(currentNode.parent.state)
             addBfsEvent(
                 events,
@@ -123,10 +130,9 @@ def expandTwoWayLevel(
                 queue.getSize(),
                 ownVisited.getSize() + otherVisited.getSize(),
                 side=side,
+                milestone="new_depth",
                 truncatedRef=truncatedRef,
             )
-        elif events is not None and truncatedRef is not None:
-            truncatedRef[0] = True
 
         for move, applier in moveTable[currentNode.move]:
             if maxSeconds <= 0 or (explored & 255) == 0:
@@ -139,8 +145,12 @@ def expandTwoWayLevel(
             nextState = applier(currState)
 
             if ownVisited.contains(nextState):
-                if events is not None:
-                    if len(events) < MAX_RECORDED_EVENTS:
+                if depthStats is not None:
+                    depthStats.recordDuplicate(childDepth)
+                if events is not None and sampleCounts is not None:
+                    dupKey = ("dup", side, childDepth)
+                    if sampleCounts.get(dupKey, 0) < 1:
+                        sampleCounts[dupKey] = 1
                         if currentKey is None:
                             currentKey = tupleToStateKey(currState)
                         addBfsEvent(
@@ -149,27 +159,46 @@ def expandTwoWayLevel(
                             tupleToStateKey(nextState),
                             currentKey,
                             move,
-                            currentNode.depth + 1,
+                            childDepth,
                             queue.getSize(),
                             ownVisited.getSize() + otherVisited.getSize(),
                             side=side,
+                            milestone="duplicate",
                             truncatedRef=truncatedRef,
                         )
-                    elif truncatedRef is not None:
-                        truncatedRef[0] = True
                 continue
 
             explored += 1
+            if depthStats is not None:
+                depthStats.recordGenerated(childDepth)
             childNode = currentNode.addChild(nextState, move)
             ownVisited.add(nextState, childNode)
 
             otherNode = otherVisited.get(nextState)
             if otherNode is not None:
+                if events is not None:
+                    if currentKey is None:
+                        currentKey = tupleToStateKey(currState)
+                    addBfsEvent(
+                        events,
+                        "meet",
+                        tupleToStateKey(nextState),
+                        currentKey,
+                        move,
+                        childDepth,
+                        queue.getSize(),
+                        ownVisited.getSize() + otherVisited.getSize(),
+                        side=side,
+                        milestone="meet",
+                        force=True,
+                        truncatedRef=truncatedRef,
+                    )
                 return childNode, otherNode, None, explored
 
             queue.enqueue(childNode)
-            if events is not None:
-                if len(events) < MAX_RECORDED_EVENTS:
+            if events is not None and sampleCounts is not None:
+                if sampleCounts.get(cKey, 0) < 2:
+                    sampleCounts[cKey] = sampleCounts.get(cKey, 0) + 1
                     if currentKey is None:
                         currentKey = tupleToStateKey(currState)
                     addBfsEvent(
@@ -182,6 +211,7 @@ def expandTwoWayLevel(
                         queue.getSize(),
                         ownVisited.getSize() + otherVisited.getSize(),
                         side=side,
+                        milestone="sample",
                         truncatedRef=truncatedRef,
                     )
                 elif truncatedRef is not None:
@@ -276,6 +306,10 @@ def solveTwoWayBfs(
 
     events = []
     truncated = [False]
+    depthStats = DepthStatsTracker()
+    depthStats.recordGenerated(0, 2)
+    sampleCounts = {}
+
     addBfsEvent(
         events,
         "enqueue",
@@ -286,6 +320,7 @@ def solveTwoWayBfs(
         fwdQueue.getSize(),
         2,
         side="forward",
+        milestone="start",
         truncatedRef=truncated,
     )
     addBfsEvent(
@@ -298,6 +333,7 @@ def solveTwoWayBfs(
         bwdQueue.getSize(),
         2,
         side="backward",
+        milestone="start",
         truncatedRef=truncated,
     )
     explored = 2
@@ -317,6 +353,8 @@ def solveTwoWayBfs(
                 events=events,
                 side="forward",
                 truncatedRef=truncated,
+                depthStats=depthStats,
+                sampleCounts=sampleCounts,
             )
         else:
             meetBwd, meetFwd, stopReason, explored = expandTwoWayLevel(
@@ -331,18 +369,21 @@ def solveTwoWayBfs(
                 events=events,
                 side="backward",
                 truncatedRef=truncated,
+                depthStats=depthStats,
+                sampleCounts=sampleCounts,
             )
 
         if stopReason is not None:
             elapsed = round(time.perf_counter() - startTime, 6)
             return {
                 "moves": [],
-                "events": events,
+                "events": capKeyEvents(events, MAX_RECORDED_EVENTS),
                 "explored": explored,
                 "seconds": elapsed,
                 "status": stopReason,
                 "method": "two_way_bfs",
                 "truncated": truncated[0],
+                "depthStats": depthStats.toList(),
             }
 
         if meetFwd is not None and meetBwd is not None:
@@ -356,6 +397,7 @@ def solveTwoWayBfs(
                 side="forward",
                 truncatedRef=truncated,
             )
+            events = capKeyEvents(events, MAX_RECORDED_EVENTS)
             elapsed = round(time.perf_counter() - startTime, 6)
             return {
                 "moves": solutionMoves,
@@ -364,18 +406,20 @@ def solveTwoWayBfs(
                 "seconds": elapsed,
                 "status": "solved",
                 "method": "two_way_bfs",
-                "truncated": truncated[0],
+                "truncated": truncated[0] or explored > len(events),
+                "depthStats": depthStats.toList(),
             }
 
     elapsed = round(time.perf_counter() - startTime, 6)
     return {
         "moves": [],
-        "events": events,
+        "events": capKeyEvents(events, MAX_RECORDED_EVENTS),
         "explored": explored,
         "seconds": elapsed,
         "status": "not_found",
         "method": "two_way_bfs",
         "truncated": truncated[0],
+        "depthStats": depthStats.toList(),
     }
 
 
@@ -390,6 +434,7 @@ def addBfsEvent(
     queueSize,
     visitedSize,
     side=None,
+    milestone=None,
     force=False,
     truncatedRef=None,
 ):
@@ -410,6 +455,8 @@ def addBfsEvent(
     }
     if side is not None:
         entry["side"] = side
+    if milestone is not None:
+        entry["milestone"] = milestone
 
     events.append(entry)
 

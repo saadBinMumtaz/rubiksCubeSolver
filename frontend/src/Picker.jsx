@@ -5,7 +5,7 @@ export const SOLVER_METHODS = [
   { id: "full_solve", label: "Full Solve" },
   { id: "bfs", label: "BFS" },
   { id: "dfs", label: "DFS" },
-  { id: "reverse", label: "Reverse" },
+  { id: "reverse", label: "Undo scramble" },
 ];
 
 // Return which solver methods are supported for a given cube size

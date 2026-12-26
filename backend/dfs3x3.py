@@ -17,12 +17,13 @@ from backend.kociemba import (
 )
 from backend.moves import applyMove, getInverseMove
 from backend.queue import Queue
+from backend.replay import DepthStatsTracker, MAX_KEY_STEPS, capKeyEvents
 from backend.stack import Stack
 from backend.state import copyCube, isSolved
 
 DEFAULT_TIME_LIMIT = 10.0
 DEFAULT_MAX_DEPTH = 8
-MAX_RECORDED_EVENTS = 250
+MAX_RECORDED_EVENTS = MAX_KEY_STEPS
 
 CACHE_DIR = os.path.join(os.path.dirname(__file__), "cache")
 CACHE_PATH = os.path.join(CACHE_DIR, "dfs_3x3.pkl")
@@ -177,7 +178,7 @@ def getDfs3Tables():
     return _DFS3_TABLES
 
 
-def addDfs3Event(events, eventType, move, depth, pathStack, inverse=None, reason=None, maxEvents=MAX_RECORDED_EVENTS, truncatedRef=None):
+def addDfs3Event(events, eventType, move, depth, pathStack, inverse=None, reason=None, milestone=None, heuristic=None, bound=None, maxEvents=MAX_RECORDED_EVENTS, truncatedRef=None):
     isFinal = eventType in ("solved", "limit")
     if len(events) >= maxEvents:
         if truncatedRef is not None:
@@ -194,6 +195,12 @@ def addDfs3Event(events, eventType, move, depth, pathStack, inverse=None, reason
         "reason": reason,
         "stack": pathStack.toList(),
     }
+    if milestone is not None:
+        entry["milestone"] = milestone
+    if heuristic is not None:
+        entry["heuristic"] = heuristic
+    if bound is not None:
+        entry["bound"] = bound
 
     if len(events) >= maxEvents:
         events[-1] = entry
@@ -283,6 +290,11 @@ def solveDfs3x3(
     stopReason = [None]
     foundMoves = [None]
     deadline = startTime + maxSeconds
+    depthStats = DepthStatsTracker()
+    depthStats.recordGenerated(0, 1)
+    sampleCounts = {}
+
+    addDfs3Event(events, "push", None, 0, pathStack, milestone="start", maxEvents=maxEvents, truncatedRef=truncated)
 
     def hVal(tw, fl, sl, cu, cd, eu, ed):
         h = prunTwistSlice[tw * 495 + sl]
@@ -313,7 +325,8 @@ def solveDfs3x3(
             if tw == 0 and fl == 0 and sl == 0 and cu == solvedCU and cd == solvedCD and eu == solvedEU and ed == solvedED:
                 if isFullSolved(moveIdxStack):
                     foundMoves[0] = pathStack.toList()
-                    addDfs3Event(events, "solved", None, depth, pathStack, maxEvents=maxEvents, truncatedRef=truncated)
+                    topMove = None if pathStack.isEmpty() else pathStack.peek()
+                    addDfs3Event(events, "solved", topMove, depth, pathStack, milestone="solved", maxEvents=maxEvents, truncatedRef=truncated)
                     return True
             return False
 
@@ -327,29 +340,48 @@ def solveDfs3x3(
             ned = eDMove[ed][mi]
 
             explored[0] += 1
-            if hVal(ntw, nfl, nsl, ncu, ncd, neu, ned) > rem - 1:
+            depthStats.recordGenerated(depth + 1)
+            h = hVal(ntw, nfl, nsl, ncu, ncd, neu, ned)
+            if h > rem - 1:
+                depthStats.recordPruned(depth + 1)
+                pKey = ("prune", depth + 1)
+                if sampleCounts.get(pKey, 0) < 1:
+                    sampleCounts[pKey] = 1
+                    addDfs3Event(events, "prune", ALL_18_MOVES[mi], depth + 1, pathStack, milestone="prune", heuristic=h, bound=bound, maxEvents=maxEvents, truncatedRef=truncated)
                 continue
 
             moveText = ALL_18_MOVES[mi]
             pathStack.push(moveText)
             moveIdxStack.append(mi)
-            addDfs3Event(events, "push", moveText, depth + 1, pathStack, maxEvents=maxEvents, truncatedRef=truncated)
+            dKey = ("push", depth + 1)
+            cnt = sampleCounts.get(dKey, 0)
+            if cnt < 2:
+                sampleCounts[dKey] = cnt + 1
+                addDfs3Event(events, "push", moveText, depth + 1, pathStack, milestone="new_depth" if cnt == 0 else "sample", bound=bound, maxEvents=maxEvents, truncatedRef=truncated)
+            else:
+                truncated[0] = True
 
             if search(ntw, nfl, nsl, ncu, ncd, neu, ned, depth + 1, bound, mi):
                 return True
 
             moveIdxStack.pop()
             pathStack.pop()
-            addDfs3Event(
-                events,
-                "backtrack",
-                moveText,
-                depth,
-                pathStack,
-                inverse=getInverseMove(moveText),
-                maxEvents=maxEvents,
-                truncatedRef=truncated,
-            )
+            bKey = ("bt", depth)
+            if sampleCounts.get(bKey, 0) < 1:
+                sampleCounts[bKey] = 1
+                addDfs3Event(
+                    events,
+                    "backtrack",
+                    moveText,
+                    depth,
+                    pathStack,
+                    inverse=getInverseMove(moveText),
+                    milestone="backtrack",
+                    maxEvents=maxEvents,
+                    truncatedRef=truncated,
+                )
+            else:
+                truncated[0] = True
 
             if stopReason[0] is not None:
                 return False
@@ -363,6 +395,7 @@ def solveDfs3x3(
         if stopReason[0] is not None:
             break
 
+    events = capKeyEvents(events, maxSteps=maxEvents)
     elapsed = round(time.perf_counter() - startTime, 6)
     if foundMoves[0] is not None:
         return {
@@ -372,7 +405,8 @@ def solveDfs3x3(
             "seconds": elapsed,
             "status": "solved",
             "method": "dfs",
-            "truncated": truncated[0],
+            "truncated": truncated[0] or explored[0] > len(events),
+            "depthStats": depthStats.toList(),
         }
 
     status = stopReason[0] or "depth_limit"
@@ -385,6 +419,7 @@ def solveDfs3x3(
         "status": status,
         "method": "dfs",
         "truncated": truncated[0],
+        "depthStats": depthStats.toList(),
     }
 
 

@@ -28,9 +28,9 @@ An interactive 3D Rubik's Cube and Data Structures & Algorithms visualizer suppo
     - `dfs2x2.py` — 2x2 IDA* with BFS-built pruning tables (`backend/cache/prune_2x2.pkl`).
     - `dfs3x3.py` — 3x3 IDA* with BFS-built 3-corner, 3-edge, and twist/flip/slice pruning tables (`backend/cache/dfs_3x3.pkl`), solving up to 8 moves.
     - `kociemba.py` — Our own from-scratch 3x3 Two-Phase solver (Kociemba's method, no external solver library): Phase 1 reduces any 3x3 into the `G1` subgroup (`U, D, R2, L2, F2, B2`), and Phase 2 solves inside `G1`. Handles any scramble and manual outer/inner-layer turns. Pruning tables are built once via BFS and cached in `backend/cache/kociemba_3x3.pkl`.
-    - `reverse.py` — LIFO Stack inverse solver (4x4 and 5x5, plus available on 2x2 and 3x3).
+    - `reverse.py` — **Undo scramble** (not a search): LIFO Stack inverse playback (only option on 4x4 and 5x5, also available on 2x2 and 3x3).
 - **Frontend (`frontend/`):** React + Vite + Three.js (`Cube3d.jsx`) + `@xyflow/react` (`SearchGraph.jsx`).
-  - One unified replay timeline drives the 3D cube, the interactive search graph (with real cube faces on every node via `cubeSim.js`), the matching data structure view (Queue, Hash Table, or Stack), and a one-line step explanation.
+  - One unified guided replay (~60 key moments: start, new depth, sample expansions, Hash Table duplicate skipped, pruning/backtracking, frontiers meeting, Phase 1 complete, solved) drives the 3D cube, interactive search graph, matching data structure view, per-depth growth bar chart, and two-line "What happened / Why" explanation.
   - Keyboard shortcuts: `Space` (play/pause), `ArrowLeft` / `ArrowRight` (step).
 
 ## Running Locally
@@ -79,7 +79,7 @@ All solutions below were verified by applying the returned moves to the scramble
 ## Limitations
 
 - **3x3 Learn mode (Two-Way BFS / IDA* DFS):** Capped at **8 moves** (counting scramble + manual moves). When a 3x3 cube has more than 8 moves, `Solve` is disabled for BFS/DFS with one-click buttons to **Use Full Solve** or generate a **New short scramble**, and **Compare** skips them as `"Not run: over 8 moves"` so no normal demo hits a timeout or limit error.
-- **4x4 and 5x5 cubes:** Support **Reverse** only (unsupported solvers and Compare are disabled in the UI; the backend never silently falls back to another solver).
-- **Replay event budget:** To keep the browser responsive, search replay records at most 250 events (split evenly between Phase 1 and Phase 2 for Full Solve) and displays a **"Replay shortened"** badge when events were trimmed.
+- **4x4 and 5x5 cubes:** Support **Undo scramble** only (not a search — reverses recorded moves; search solvers and Compare are disabled in the UI).
+- **Guided key-step replay:** To keep replay educational and responsive, the backend sends up to ~60 key moments per solve alongside exact per-depth totals (`generated`, `duplicates`, `pruned`) and displays `"Showing X key steps of Y states explored"`.
 - **Two-Phase optimality:** Full Solve finds short solutions (typically 18-25 moves), not guaranteed shortest-possible (God's number) solutions.
 - **HashTable hashing:** `backend/hashTable.py` implements its own bucket array and chaining, but relies on Python's built-in `hash()` to hash state keys.

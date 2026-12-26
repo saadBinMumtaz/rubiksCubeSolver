@@ -161,6 +161,7 @@ function getRowLabel(item) {
   if (item.label) return item.label;
   if (item.method === "two_way_bfs") return "Two-way BFS";
   if (item.method === "full_solve") return "Full Solve";
+  if (item.method === "reverse") return "Undo scramble (not a search)";
   return (item.method || "-").toUpperCase();
 }
 
@@ -346,19 +347,41 @@ export function CompareBarChart({ rows = [] }) {
   );
 }
 
-function Compare({ result = null, comparison = null }) {
+function Compare({
+  result = null,
+  comparison = null,
+  canCompare = true,
+  disabled = false,
+  onRunCompare = null,
+}) {
   const rows = getComparisonRows(comparison);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-      {result && <SolverStats result={result} />}
+    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+      {onRunCompare && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <span style={{ fontSize: "0.78rem", color: "#2b2d42" }}>
+            {canCompare
+              ? "Compare all capable solvers on the current cube state."
+              : "4x4 and 5x5 support Undo scramble only, so solver comparison is unavailable."}
+          </span>
+          <button
+            type="button"
+            className="speed-btn active"
+            disabled={disabled || !canCompare}
+            onClick={onRunCompare}
+          >
+            Run Compare
+          </button>
+        </div>
+      )}
       {rows.length > 0 ? (
         <>
           <CompareTable rows={rows} />
           <CompareBarChart rows={rows} />
         </>
       ) : (
-        !result && <SolverStats result={null} />
+        result && <SolverStats result={result} />
       )}
     </div>
   );

@@ -12,6 +12,7 @@ import ColorPicker from "./ColorPicker.jsx";
 import Compare, { SolverStats } from "./Compare.jsx";
 import Controls from "./Controls.jsx";
 import Cube3d from "./Cube3d.jsx";
+import DepthChart from "./DepthChart.jsx";
 import DfsView from "./DfsView.jsx";
 import Help from "./Help.jsx";
 import History from "./History.jsx";
@@ -84,57 +85,154 @@ function getLimitMessage(result) {
   return `${label} stopped with status "${result.status}".`;
 }
 
-// Build a single plain-English explanation line for the current replay step
-function getStepExplanation(replayMode, solveResult, searchStep, solutionStep) {
+// Build two short plain-English teaching lines ("What happened" + "Why") naming the DSA operation
+function getStepTeaching(replayMode, solveResult, searchStep, solutionStep) {
   if (!solveResult) {
-    return "Scramble the cube and press Solve to inspect the search graph and data structure.";
+    return {
+      what: "No active solve yet — scramble the cube and press Solve.",
+      why: "The search graph, matching data structure (Queue, Stack, or Hash Table), and depth chart stay synced to one replay step.",
+    };
   }
 
   if (replayMode === "solution") {
     const total = solveResult.moves.length;
-    if (total === 0) return `Cube is already solved (${solveResult.status}).`;
+    if (total === 0) {
+      return {
+        what: "Cube is already solved (0 moves needed).",
+        why: "Every face already has a uniform color.",
+      };
+    }
     if (solutionStep === 0) {
-      return `Solution Playback: starting cube before applying ${total} winning moves.`;
+      return {
+        what: `Starting cube before replaying ${total} solution ${total === 1 ? "move" : "moves"}.`,
+        why: "Step forward or press Space to watch each move transform the 3D cube.",
+      };
     }
     const move = solveResult.moves[solutionStep - 1];
-    return `Solution Playback (${solutionStep}/${total}): applied ${move}${solutionStep === total ? " — cube solved." : "."}`;
+    return {
+      what: `Applied solution move ${solutionStep}/${total}: ${move}${solutionStep === total ? " — cube solved." : "."}`,
+      why: "Solution Playback replays only the winning move sequence without the explored side branches.",
+    };
   }
 
   const events = solveResult.events || [];
   if (events.length === 0) {
-    return `${solveResult.method.toUpperCase()} finished (${solveResult.status}) with no recorded search events.`;
+    return {
+      what: `Finished (${solveResult.status}) with 0 search steps needed.`,
+      why: "The cube was already solved before starting.",
+    };
   }
 
   const idx = Math.max(0, Math.min(searchStep - 1, events.length - 1));
   const ev = events[idx];
-  const sidePrefix = ev.side ? `[${ev.side === "forward" ? "Forward" : "Backward"}] ` : "";
-  const phasePrefix = ev.phase ? `[Phase ${ev.phase}] ` : "";
+  const sideLabel = ev.side ? (ev.side === "forward" ? "Forward" : "Backward") : "";
+  const phaseLabel = ev.phase ? `Phase ${ev.phase}` : "";
+
+  if (solveResult.method === "reverse") {
+    if (ev.type === "push") {
+      return {
+        what: `Pushed recorded move ${ev.move} onto the LIFO Stack (size ${ev.stack ? ev.stack.length : ev.depth}).`,
+        why: "Undo scramble is not a search — it stores every turn on a Stack so it can unwind them in reverse order.",
+      };
+    }
+    if (ev.type === "pop") {
+      return {
+        what: `Popped ${ev.move} from the LIFO Stack and applied its inverse ${ev.inverse}.`,
+        why: "Last-In, First-Out popping reverses the exact sequence of turns that scrambled the cube.",
+      };
+    }
+    if (ev.type === "solved") {
+      return {
+        what: "Stack is empty — all recorded moves have been undone and the cube is solved.",
+        why: "Undo scramble runs in O(m) time without searching a state graph.",
+      };
+    }
+  }
+
+  if (ev.milestone === "start") {
+    if (ev.side) {
+      return {
+        what: `Enqueued ${sideLabel} root (${ev.side === "backward" ? "GOAL" : "START"}) into the ${sideLabel} FIFO Queue and Hash Table.`,
+        why: "Two-Way BFS starts from both ends at once so the two frontiers meet in the middle.",
+      };
+    }
+    return {
+      what: `${phaseLabel ? `${phaseLabel}: ` : ""}Initialized empty LIFO Stack at depth 0.`,
+      why: "Iterative-deepening DFS explores one branch at a time using O(depth) memory.",
+    };
+  }
+
+  if (ev.type === "dequeue") {
+    return {
+      what: `${sideLabel ? `${sideLabel}: ` : ""}Dequeued ${ev.move || "root"} at depth ${ev.depth} from the FIFO Queue.`,
+      why: "BFS expands the shallowest queued state first so the first meeting point yields a shortest solution.",
+    };
+  }
 
   if (ev.type === "enqueue") {
-    return `Search Replay (${idx + 1}/${events.length}): ${sidePrefix}Enqueued ${ev.move || (ev.side === "backward" ? "GOAL" : "START")} at depth ${ev.depth}.`;
+    return {
+      what: `${sideLabel ? `${sideLabel}: ` : ""}Enqueued ${ev.move || "state"} (depth ${ev.depth}) into the FIFO Queue and inserted it in the Hash Table.`,
+      why: "Recording each new state in the Hash Table lets BFS detect duplicates in O(1) average time.",
+    };
   }
-  if (ev.type === "dequeue") {
-    return `Search Replay (${idx + 1}/${events.length}): ${sidePrefix}Dequeued ${ev.move || "root"} (depth ${ev.depth}) to expand neighbors.`;
-  }
+
   if (ev.type === "skip") {
-    return `Search Replay (${idx + 1}/${events.length}): ${sidePrefix}Skipped ${ev.move} — already in Hash Table.`;
+    return {
+      what: `${sideLabel ? `${sideLabel}: ` : ""}Skipped ${ev.move} at depth ${ev.depth} — Hash Table lookup found this cube already visited.`,
+      why: "Rejecting duplicates prevents cycles and stops the Queue from exploding with repeated states.",
+    };
   }
+
+  if (ev.type === "meet") {
+    return {
+      what: `${sideLabel} move ${ev.move} (depth ${ev.depth}) hit a state already in the opposite Hash Table!`,
+      why: "When both frontiers meet, joining the forward path and reversed backward path solves the cube without searching full depth.",
+    };
+  }
+
+  if (ev.type === "phase1_done") {
+    return {
+      what: `Phase 1 complete at depth ${ev.depth} — cube reached the G1 subgroup!`,
+      why: "Inside G1 only U, D, R2, L2, F2, B2 are needed, shrinking the remaining search space dramatically for Phase 2.",
+    };
+  }
+
+  if (ev.type === "prune") {
+    const hInfo = typeof ev.heuristic === "number" ? `lower bound h=${ev.heuristic}` : "pruning table bound";
+    const bInfo = typeof ev.bound === "number" ? `depth bound ${ev.bound}` : "current bound";
+    return {
+      what: `${phaseLabel ? `${phaseLabel}: ` : ""}Pruned ${ev.move || "branch"} at depth ${ev.depth} (${hInfo} exceeded ${bInfo}).`,
+      why: "Because the BFS-built pruning table never overestimates, this branch cannot reach the goal within the bound.",
+    };
+  }
+
   if (ev.type === "push") {
-    return `Search Replay (${idx + 1}/${events.length}): ${phasePrefix}Pushed ${ev.move} onto stack${typeof ev.depth === "number" ? ` (depth ${ev.depth})` : ""}.`;
+    return {
+      what: `${phaseLabel ? `${phaseLabel}: ` : ""}Pushed ${ev.move} onto the LIFO Stack (depth ${ev.depth}).`,
+      why: ev.milestone === "new_depth"
+        ? `Entered depth ${ev.depth} along the active branch while staying within the IDA* bound.`
+        : "DFS dives deeper down this branch before testing sibling moves.",
+    };
   }
-  if (ev.type === "pop") {
-    return `Search Replay (${idx + 1}/${events.length}): Popped ${ev.move} from stack and applied inverse ${ev.inverse}.`;
-  }
+
   if (ev.type === "backtrack") {
-    return `Search Replay (${idx + 1}/${events.length}): ${phasePrefix}Backtracked from ${ev.move} (undid with ${ev.inverse}).`;
+    return {
+      what: `${phaseLabel ? `${phaseLabel}: ` : ""}Popped ${ev.move} off the LIFO Stack and undid it with ${ev.inverse}.`,
+      why: "No solution existed down that branch within the current bound, so DFS backtracks to try the next sibling.",
+    };
   }
+
   if (ev.type === "solved") {
-    return `Search Replay (${idx + 1}/${events.length}): ${phasePrefix}Reached solved goal state!`;
+    return {
+      what: `${phaseLabel ? `${phaseLabel}: ` : ""}Reached the solved goal cube (${solveResult.moves.length} ${solveResult.moves.length === 1 ? "move" : "moves"}).`,
+      why: "Switch to Solution Playback or step through the move chips below to watch only the winning moves.",
+    };
   }
-  if (ev.type === "limit") {
-    return `Search Replay (${idx + 1}/${events.length}): Stopped at ${ev.reason || "search limit"}.`;
-  }
-  return `Search Replay (${idx + 1}/${events.length}): ${ev.type}.`;
+
+  return {
+    what: `Step ${idx + 1}/${events.length}: ${ev.type}.`,
+    why: "Follow the highlighted red node on the graph and matching structure below.",
+  };
 }
 
 function App() {
@@ -166,7 +264,6 @@ function App() {
   const [mobileView, setMobileView] = useState("cube"); // "cube" | "graph" | "data"
   const [showManualPad, setShowManualPad] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
-  const [showHelp, setShowHelp] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState("");
   const [limitNotice, setLimitNotice] = useState("");
@@ -687,16 +784,26 @@ function App() {
     }
   }
 
-  const explanation = getStepExplanation(replayMode, solveResult, searchStep, solutionStep);
+  const teaching = getStepTeaching(replayMode, solveResult, searchStep, solutionStep);
+  const currentEventObj =
+    replayMode === "search" && events.length > 0
+      ? events[Math.max(0, Math.min(searchStep - 1, events.length - 1))]
+      : null;
+  const activeDepth =
+    replayMode === "solution"
+      ? solutionStep
+      : currentEventObj && typeof currentEventObj.depth === "number"
+        ? currentEventObj.depth
+        : null;
   const showCubeOnMobile = mobileView === "cube";
   const showGraphOnMobile = mobileView === "graph" || mobileView === "data";
   const matchingStructureLabel = isBfsActive
-    ? "Queue (FIFO)"
+    ? "Queue & Depth"
     : activeMethod === "reverse"
-      ? "LIFO Stack"
+      ? "Undo Stack (LIFO)"
       : activeMethod === "full_solve"
-        ? "Phase 1 & 2 Stack"
-        : "DFS Stack";
+        ? "Phase Stack & Depth"
+        : "DFS Stack & Depth";
 
   return (
     <div className="app-shell">
@@ -768,7 +875,7 @@ function App() {
 
             {cubeSize >= 4 && (
               <div className="mode-note">
-                {cubeSize}x{cubeSize} supports Reverse only.
+                {cubeSize}x{cubeSize} supports Undo scramble only (not a search — reverses recorded moves).
               </div>
             )}
             {is3x3LearnMode && !isOverSolverLimit && (
@@ -853,14 +960,6 @@ function App() {
               <button
                 type="button"
                 className="action-btn"
-                disabled={isLocked || cubeSize >= 4}
-                onClick={handleCompareAll}
-              >
-                Compare
-              </button>
-              <button
-                type="button"
-                className="action-btn"
                 disabled={isLocked}
                 onClick={() => setShowManualPad((prev) => !prev)}
               >
@@ -876,13 +975,6 @@ function App() {
                   {showColorPicker ? "Hide Paint" : "Paint 2x2"}
                 </button>
               )}
-              <button
-                type="button"
-                className="action-btn"
-                onClick={() => setShowHelp((prev) => !prev)}
-              >
-                {showHelp ? "Hide Guide" : "How it works"}
-              </button>
             </div>
 
             <Loader visible={isBusy} label={busyLabel || "Working..."} />
@@ -915,13 +1007,6 @@ function App() {
                 {validNotice && <p className="valid-text">{validNotice}</p>}
               </div>
             )}
-
-            {showHelp && (
-              <div className="panel-card">
-                <h2>How it works</h2>
-                <Help />
-              </div>
-            )}
           </div>
         </section>
 
@@ -938,34 +1023,34 @@ function App() {
                 <h2>
                   Search Graph{" "}
                   {solveResult
-                    ? `(${activeMethod === "full_solve" ? "Full Solve: Phase 1 + Phase 2" : activeMethod === "two_way_bfs" ? "Two-way BFS" : activeMethod.toUpperCase()})`
+                    ? `(${
+                        activeMethod === "full_solve"
+                          ? "Full Solve: Phase 1 + Phase 2"
+                          : activeMethod === "two_way_bfs"
+                            ? "Two-way BFS"
+                            : activeMethod === "reverse"
+                              ? "Undo scramble — not a search"
+                              : activeMethod.toUpperCase()
+                      })`
                     : ""}
                 </h2>
                 <span className="player-summary">
-                  {solveResult && solveResult.truncated && (
-                    <span
-                      style={{
-                        padding: "2px 7px",
-                        borderRadius: "4px",
-                        fontSize: "0.7rem",
-                        fontWeight: 700,
-                        color: "#ffffff",
-                        backgroundColor: "#ef233c",
-                      }}
-                    >
-                      Replay shortened
+                  {solveResult && events.length > 0 && (
+                    <span>
+                      Showing {events.length} key {events.length === 1 ? "step" : "steps"} of{" "}
+                      {(solveResult.explored || 0).toLocaleString()} states explored
                     </span>
                   )}
-                  <span>
-                    {replayMode === "search"
-                      ? `Search Replay ${searchStep}/${events.length}`
-                      : `Solution Playback ${solutionStep}/${solutionMoves.length}`}
-                  </span>
                 </span>
               </div>
 
-              <div className="explain-line" aria-live="polite">
-                {explanation}
+              <div className="explain-box" aria-live="polite">
+                <div className="explain-row">
+                  <span className="explain-label">What happened:</span> {teaching.what}
+                </div>
+                <div className="explain-row">
+                  <span className="explain-label">Why:</span> {teaching.why}
+                </div>
               </div>
 
               <SearchGraph
@@ -1050,33 +1135,44 @@ function App() {
               </div>
 
               {bottomPanelTab === "structure" && (
-                <>
-                  {isBfsActive ? (
-                    <QueueView
-                      events={events}
-                      eventCount={replayMode === "search" ? searchStep : events.length}
-                      method={activeMethod}
-                      truncated={Boolean(solveResult && solveResult.truncated)}
-                    />
-                  ) : activeMethod === "reverse" ? (
-                    <StackView
-                      events={events}
-                      stepIndex={
-                        replayMode === "search"
-                          ? Math.max(0, searchStep - 1)
-                          : Math.min(events.length - 1, solutionMoves.length + solutionStep - 1)
-                      }
-                      truncated={Boolean(solveResult && solveResult.truncated)}
-                    />
-                  ) : (
-                    <DfsView
-                      events={events}
-                      stepIndex={replayMode === "search" ? Math.max(0, searchStep - 1) : Math.max(0, events.length - 1)}
-                      method={activeMethod}
-                      truncated={Boolean(solveResult && solveResult.truncated)}
-                    />
-                  )}
-                </>
+                <div className="structure-split">
+                  <div>
+                    {isBfsActive ? (
+                      <QueueView
+                        events={events}
+                        eventCount={replayMode === "search" ? searchStep : events.length}
+                        method={activeMethod}
+                        truncated={Boolean(solveResult && solveResult.truncated)}
+                      />
+                    ) : activeMethod === "reverse" ? (
+                      <StackView
+                        events={events}
+                        stepIndex={
+                          replayMode === "search"
+                            ? Math.max(0, searchStep - 1)
+                            : Math.max(0, events.length - 1)
+                        }
+                        truncated={Boolean(solveResult && solveResult.truncated)}
+                      />
+                    ) : (
+                      <DfsView
+                        events={events}
+                        stepIndex={
+                          replayMode === "search"
+                            ? Math.max(0, searchStep - 1)
+                            : Math.max(0, events.length - 1)
+                        }
+                        method={activeMethod}
+                        truncated={Boolean(solveResult && solveResult.truncated)}
+                      />
+                    )}
+                  </div>
+                  <DepthChart
+                    depthStats={solveResult ? solveResult.depthStats : []}
+                    activeDepth={activeDepth}
+                    method={activeMethod}
+                  />
+                </div>
               )}
 
               {bottomPanelTab === "hash" && (
@@ -1102,7 +1198,13 @@ function App() {
               )}
 
               {bottomPanelTab === "compare" && (
-                <Compare result={solveResult} comparison={comparisonResult} />
+                <Compare
+                  result={solveResult}
+                  comparison={comparisonResult}
+                  canCompare={cubeSize < 4}
+                  disabled={isLocked}
+                  onRunCompare={handleCompareAll}
+                />
               )}
 
               {bottomPanelTab === "how" && <Help />}
