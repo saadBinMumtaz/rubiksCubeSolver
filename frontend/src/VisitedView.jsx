@@ -29,7 +29,7 @@ function buildVisitedSnapshot(events, limit) {
 
   for (let i = 0; i < end; i++) {
     const ev = events[i];
-    if ((ev.type === "enqueue" || ev.type === "solved") && ev.stateKey) {
+    if ((ev.type === "enqueue" || ev.type === "solved" || ev.type === "meet") && ev.stateKey) {
       if (!seen.has(ev.stateKey)) {
         seen.add(ev.stateKey);
         entries.push({
@@ -61,17 +61,30 @@ function VisitedView({ events = [], eventCount, method, truncated = false }) {
 
   const { entries, skippedCount, lastEvent, hasSides } = buildVisitedSnapshot(events, eventCount);
   const recentEntries = entries.slice(-25).reverse();
+  const trueVisitedSize =
+    lastEvent && typeof lastEvent.visitedSize === "number" ? lastEvent.visitedSize : entries.length;
+  const isSample = recentEntries.length < trueVisitedSize;
 
   return (
     <div className="dsa-view">
       <div className="player-summary">
-        <span>Stored: {entries.length}</span>
+        <span data-true-visited-size={trueVisitedSize}>
+          Stored: {trueVisitedSize.toLocaleString()}
+        </span>
         {truncated ? (
           <span style={SHORTENED_BADGE_STYLE}>Replay shortened</span>
         ) : (
           <span>Skipped duplicates: {skippedCount}</span>
         )}
       </div>
+
+      {isSample && (
+        <div className="player-summary" style={{ fontSize: "0.72rem" }}>
+          <span>
+            Sample: showing {recentEntries.length} of {trueVisitedSize.toLocaleString()}
+          </span>
+        </div>
+      )}
 
       {hasSides && (
         <div className="player-summary" style={{ fontSize: "0.74rem" }}>

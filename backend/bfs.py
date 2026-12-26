@@ -105,6 +105,7 @@ def expandTwoWayLevel(
     truncatedRef=None,
     depthStats=None,
     sampleCounts=None,
+    otherQueueSize=0,
 ):
     levelCount = queue.getSize()
     seenDepth = False
@@ -127,7 +128,7 @@ def expandTwoWayLevel(
                 parentKey,
                 currentNode.move,
                 currentNode.depth,
-                queue.getSize(),
+                queue.getSize() + otherQueueSize,
                 ownVisited.getSize() + otherVisited.getSize(),
                 side=side,
                 milestone="new_depth",
@@ -160,12 +161,14 @@ def expandTwoWayLevel(
                             currentKey,
                             move,
                             childDepth,
-                            queue.getSize(),
+                            queue.getSize() + otherQueueSize,
                             ownVisited.getSize() + otherVisited.getSize(),
                             side=side,
                             milestone="duplicate",
                             truncatedRef=truncatedRef,
                         )
+                    elif truncatedRef is not None:
+                        truncatedRef[0] = True
                 continue
 
             explored += 1
@@ -186,7 +189,7 @@ def expandTwoWayLevel(
                         currentKey,
                         move,
                         childDepth,
-                        queue.getSize(),
+                        queue.getSize() + otherQueueSize,
                         ownVisited.getSize() + otherVisited.getSize(),
                         side=side,
                         milestone="meet",
@@ -197,7 +200,8 @@ def expandTwoWayLevel(
 
             queue.enqueue(childNode)
             if events is not None and sampleCounts is not None:
-                if sampleCounts.get(cKey, 0) < 2:
+                sampleLimit = 5 if childDepth == 1 else 2
+                if sampleCounts.get(cKey, 0) < sampleLimit:
                     sampleCounts[cKey] = sampleCounts.get(cKey, 0) + 1
                     if currentKey is None:
                         currentKey = tupleToStateKey(currState)
@@ -208,7 +212,7 @@ def expandTwoWayLevel(
                         currentKey,
                         move,
                         childNode.depth,
-                        queue.getSize(),
+                        queue.getSize() + otherQueueSize,
                         ownVisited.getSize() + otherVisited.getSize(),
                         side=side,
                         milestone="sample",
@@ -317,8 +321,8 @@ def solveTwoWayBfs(
         None,
         None,
         0,
-        fwdQueue.getSize(),
-        2,
+        1,
+        1,
         side="forward",
         milestone="start",
         truncatedRef=truncated,
@@ -330,7 +334,7 @@ def solveTwoWayBfs(
         None,
         None,
         0,
-        bwdQueue.getSize(),
+        2,
         2,
         side="backward",
         milestone="start",
@@ -355,6 +359,7 @@ def solveTwoWayBfs(
                 truncatedRef=truncated,
                 depthStats=depthStats,
                 sampleCounts=sampleCounts,
+                otherQueueSize=bwdQueue.getSize(),
             )
         else:
             meetBwd, meetFwd, stopReason, explored = expandTwoWayLevel(
@@ -371,10 +376,12 @@ def solveTwoWayBfs(
                 truncatedRef=truncated,
                 depthStats=depthStats,
                 sampleCounts=sampleCounts,
+                otherQueueSize=fwdQueue.getSize(),
             )
 
         if stopReason is not None:
             elapsed = round(time.perf_counter() - startTime, 6)
+            wasTrunc = truncated[0] or len(events) > MAX_RECORDED_EVENTS
             return {
                 "moves": [],
                 "events": capKeyEvents(events, MAX_RECORDED_EVENTS),
@@ -382,7 +389,7 @@ def solveTwoWayBfs(
                 "seconds": elapsed,
                 "status": stopReason,
                 "method": "two_way_bfs",
-                "truncated": truncated[0],
+                "truncated": wasTrunc,
                 "depthStats": depthStats.toList(),
             }
 
@@ -397,6 +404,7 @@ def solveTwoWayBfs(
                 side="forward",
                 truncatedRef=truncated,
             )
+            wasTrunc = truncated[0] or len(events) > MAX_RECORDED_EVENTS
             events = capKeyEvents(events, MAX_RECORDED_EVENTS)
             elapsed = round(time.perf_counter() - startTime, 6)
             return {
@@ -406,7 +414,7 @@ def solveTwoWayBfs(
                 "seconds": elapsed,
                 "status": "solved",
                 "method": "two_way_bfs",
-                "truncated": truncated[0] or explored > len(events),
+                "truncated": wasTrunc,
                 "depthStats": depthStats.toList(),
             }
 

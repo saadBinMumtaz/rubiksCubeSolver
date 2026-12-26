@@ -67,16 +67,30 @@ const phaseBadgeStyle = {
   backgroundColor: "#2b2d42",
 };
 
-function DfsView({ events = [], stepIndex = 0, method = "dfs", truncated = false }) {
+function DfsView({
+  events = [],
+  stepIndex = 0,
+  method = "dfs",
+  truncated = false,
+  activePhase = null,
+  overrideStack = null,
+}) {
   if (!events || events.length === 0) {
     return <p>Run DFS or Full Solve to inspect the search stack and backtracking.</p>;
   }
 
   const safeIndex = Math.max(0, Math.min(stepIndex, events.length - 1));
   const currentEvent = events[safeIndex];
-  const stackItems = currentEvent && Array.isArray(currentEvent.stack) ? currentEvent.stack : [];
-  const depth =
-    currentEvent && typeof currentEvent.depth === "number" ? currentEvent.depth : stackItems.length;
+  const stackItems = Array.isArray(overrideStack)
+    ? overrideStack
+    : currentEvent && Array.isArray(currentEvent.stack)
+      ? currentEvent.stack
+      : [];
+  const depth = Array.isArray(overrideStack)
+    ? overrideStack.length
+    : currentEvent && typeof currentEvent.depth === "number"
+      ? currentEvent.depth
+      : stackItems.length;
 
   let backtrackCount = 0;
   for (let i = 0; i <= safeIndex; i++) {
@@ -86,12 +100,16 @@ function DfsView({ events = [], stepIndex = 0, method = "dfs", truncated = false
   }
 
   const topToBottom = [...stackItems].reverse();
-  const phaseLabel =
-    method === "full_solve" && currentEvent && currentEvent.phase
-      ? currentEvent.phase === 2
-        ? "Phase 2 (G1)"
-        : "Phase 1 (to G1)"
+  const resolvedPhase =
+    method === "full_solve"
+      ? activePhase || (currentEvent && currentEvent.phase) || 1
       : null;
+  const phaseLabel =
+    resolvedPhase === 2
+      ? "Phase 2 (G1)"
+      : resolvedPhase === 1
+        ? "Phase 1 (to G1)"
+        : null;
 
   return (
     <div style={containerStyle}>
@@ -100,12 +118,16 @@ function DfsView({ events = [], stepIndex = 0, method = "dfs", truncated = false
           DFS Stack | Step {safeIndex + 1}/{events.length} | Depth: {depth} | Backtracks: {backtrackCount}
         </span>
         <span style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
-          {phaseLabel && <span style={phaseBadgeStyle}>{phaseLabel}</span>}
+          {phaseLabel && (
+            <span style={phaseBadgeStyle} data-active-phase={resolvedPhase}>
+              {phaseLabel}
+            </span>
+          )}
           {truncated && <span style={pillStyle}>Replay shortened</span>}
         </span>
       </div>
 
-      <div style={stackBoxStyle} aria-label="DFS search stack">
+      <div style={stackBoxStyle} aria-label="DFS search stack" data-stack-len={stackItems.length}>
         {topToBottom.length === 0 ? (
           <p style={{ textAlign: "center" }}>Search stack is empty</p>
         ) : (

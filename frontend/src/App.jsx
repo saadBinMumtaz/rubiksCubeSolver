@@ -12,6 +12,7 @@ import ColorPicker from "./ColorPicker.jsx";
 import Compare, { SolverStats } from "./Compare.jsx";
 import Controls from "./Controls.jsx";
 import Cube3d from "./Cube3d.jsx";
+import { applyMovesToCube } from "./cubeSim.js";
 import DepthChart from "./DepthChart.jsx";
 import DfsView from "./DfsView.jsx";
 import Help from "./Help.jsx";
@@ -86,7 +87,7 @@ function getLimitMessage(result) {
 }
 
 // Build two short plain-English teaching lines ("What happened" + "Why") naming the DSA operation
-function getStepTeaching(replayMode, solveResult, searchStep, solutionStep) {
+function getStepTeaching(replayMode, solveResult, searchStep, solutionStep, activePhase = null) {
   if (!solveResult) {
     return {
       what: "No active solve yet — scramble the cube and press Solve.",
@@ -96,6 +97,7 @@ function getStepTeaching(replayMode, solveResult, searchStep, solutionStep) {
 
   if (replayMode === "solution") {
     const total = solveResult.moves.length;
+    const pPrefix = solveResult.method === "full_solve" && activePhase ? `Phase ${activePhase}: ` : "";
     if (total === 0) {
       return {
         what: "Cube is already solved (0 moves needed).",
@@ -104,13 +106,13 @@ function getStepTeaching(replayMode, solveResult, searchStep, solutionStep) {
     }
     if (solutionStep === 0) {
       return {
-        what: `Starting cube before replaying ${total} solution ${total === 1 ? "move" : "moves"}.`,
+        what: `${pPrefix}Starting cube before replaying ${total} solution ${total === 1 ? "move" : "moves"}.`,
         why: "Step forward or press Space to watch each move transform the 3D cube.",
       };
     }
     const move = solveResult.moves[solutionStep - 1];
     return {
-      what: `Applied solution move ${solutionStep}/${total}: ${move}${solutionStep === total ? " — cube solved." : "."}`,
+      what: `${pPrefix}Applied solution move ${solutionStep}/${total}: ${move}${solutionStep === total ? " — cube solved." : "."}`,
       why: "Solution Playback replays only the winning move sequence without the explored side branches.",
     };
   }
@@ -380,7 +382,7 @@ function App() {
       return;
     }
 
-    // Reverse: apply all popped inverses up to clamped
+    // Reverse: apply all popped inverses up to clamped (instant local sim, zero HTTP lag)
     if (solveResult.method === "reverse") {
       const applied = [];
       for (let i = 0; i < clamped; i++) {
@@ -388,31 +390,17 @@ function App() {
           applied.push(events[i].inverse);
         }
       }
-      if (applied.length === 0) {
-        setCubeState(solveStartCube);
-        return;
-      }
-      try {
-        const data = await applyCubeMoves(solveStartCube, applied);
-        setCubeState(data.cube);
-      } catch {
-        // Ignore transient errors during rapid scrubbing
-      }
+      pendingCubeRef.current = null;
+      setActiveMove(null);
+      setCubeState(applied.length === 0 ? solveStartCube : applyMovesToCube(solveStartCube, applied));
       return;
     }
 
-    // DFS / Full Solve: ev.stack holds the exact move path from solveStartCube
+    // DFS / Full Solve: ev.stack holds the exact move path from solveStartCube (instant local sim)
     const stackMoves = Array.isArray(ev.stack) ? ev.stack : [];
-    if (stackMoves.length === 0) {
-      setCubeState(solveStartCube);
-      return;
-    }
-    try {
-      const data = await applyCubeMoves(solveStartCube, stackMoves);
-      setCubeState(data.cube);
-    } catch {
-      // Ignore transient errors during rapid scrubbing
-    }
+    pendingCubeRef.current = null;
+    setActiveMove(null);
+    setCubeState(stackMoves.length === 0 ? solveStartCube : applyMovesToCube(solveStartCube, stackMoves));
   }
 
   // Sync the 3D cube to the exact Solution Playback step
@@ -784,11 +772,24 @@ function App() {
     }
   }
 
-  const teaching = getStepTeaching(replayMode, solveResult, searchStep, solutionStep);
   const currentEventObj =
     replayMode === "search" && events.length > 0
       ? events[Math.max(0, Math.min(searchStep - 1, events.length - 1))]
       : null;
+
+  // Single source of truth for Full Solve active phase across text, badge, graph, and stack
+  let fullSolvePhase = null;
+  if (activeMethod === "full_solve" && solveResult) {
+    if (replayMode === "solution") {
+      const p1Done = events.find((e) => e.type === "phase1_done" && Array.isArray(e.stack));
+      const p1Len = p1Done ? p1Done.stack.length : Math.ceil(solutionMoves.length / 2);
+      fullSolvePhase = solutionStep <= p1Len ? 1 : 2;
+    } else {
+      fullSolvePhase = (currentEventObj && currentEventObj.phase) || 1;
+    }
+  }
+
+  const teaching = getStepTeaching(replayMode, solveResult, searchStep, solutionStep, fullSolvePhase);
   const activeDepth =
     replayMode === "solution"
       ? solutionStep
@@ -1044,7 +1045,11 @@ function App() {
                 </span>
               </div>
 
-              <div className="explain-box" aria-live="polite">
+              <div
+                className="explain-box"
+                aria-live="polite"
+                data-active-phase={fullSolvePhase || undefined}
+              >
                 <div className="explain-row">
                   <span className="explain-label">What happened:</span> {teaching.what}
                 </div>
@@ -1164,6 +1169,12 @@ function App() {
                         }
                         method={activeMethod}
                         truncated={Boolean(solveResult && solveResult.truncated)}
+                        activePhase={fullSolvePhase}
+                        overrideStack={
+                          replayMode === "solution"
+                            ? solutionMoves.slice(0, solutionStep)
+                            : null
+                        }
                       />
                     )}
                   </div>

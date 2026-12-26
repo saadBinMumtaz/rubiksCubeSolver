@@ -57,17 +57,30 @@ function QueueView({ events = [], eventCount, method, truncated = false }) {
 
   const { queue, lastEvent, hasSides } = buildQueueSnapshot(events, eventCount);
   const visibleItems = queue.slice(0, 25);
+  const trueQueueSize =
+    lastEvent && typeof lastEvent.queueSize === "number" ? lastEvent.queueSize : queue.length;
+  const isSample = visibleItems.length < trueQueueSize;
 
   return (
     <div className="dsa-view">
       <div className="player-summary">
-        <span>In queue: {queue.length}</span>
+        <span data-true-queue-size={trueQueueSize}>
+          In queue: {trueQueueSize.toLocaleString()}
+        </span>
         {truncated ? (
           <span style={SHORTENED_BADGE_STYLE}>Replay shortened</span>
         ) : (
           <span>FIFO (Front -&gt; Back)</span>
         )}
       </div>
+
+      {isSample && (
+        <div className="player-summary" style={{ fontSize: "0.72rem" }}>
+          <span>
+            Sample: showing {visibleItems.length} of {trueQueueSize.toLocaleString()}
+          </span>
+        </div>
+      )}
 
       {hasSides && (
         <div className="player-summary" style={{ fontSize: "0.74rem" }}>

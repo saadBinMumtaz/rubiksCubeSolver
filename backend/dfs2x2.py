@@ -373,6 +373,7 @@ def solveDfs2x2(
         if stopReason[0] is not None:
             break
 
+    wasTrunc = truncated[0] or len(events) > maxEvents
     events = capKeyEvents(events, maxSteps=maxEvents)
     elapsed = round(time.perf_counter() - startTime, 6)
     status = "solved" if found else (stopReason[0] or "depth_limit")
@@ -385,7 +386,7 @@ def solveDfs2x2(
         "status": status,
         "method": "dfs",
         "alreadySolved": False,
-        "truncated": truncated[0] or explored[0] > len(events),
+        "truncated": wasTrunc,
         "depthStats": depthStats.toList(),
     }
 

@@ -395,6 +395,7 @@ def solveDfs3x3(
         if stopReason[0] is not None:
             break
 
+    wasTrunc = truncated[0] or len(events) > maxEvents
     events = capKeyEvents(events, maxSteps=maxEvents)
     elapsed = round(time.perf_counter() - startTime, 6)
     if foundMoves[0] is not None:
@@ -405,7 +406,7 @@ def solveDfs3x3(
             "seconds": elapsed,
             "status": "solved",
             "method": "dfs",
-            "truncated": truncated[0] or explored[0] > len(events),
+            "truncated": wasTrunc,
             "depthStats": depthStats.toList(),
         }
 

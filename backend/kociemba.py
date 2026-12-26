@@ -768,7 +768,9 @@ def solveKociemba(
             break
 
     # Combine Phase 1 + Phase 2 event buffers with sequential step numbers (<= maxEvents)
-    combinedEvents = capKeyEvents(p1Events + p2Events, maxSteps=maxEvents)
+    rawCombined = p1Events + p2Events
+    wasTrunc = p1Truncated[0] or p2Truncated[0] or len(rawCombined) > maxEvents
+    combinedEvents = capKeyEvents(rawCombined, maxSteps=maxEvents)
 
     elapsed = round(time.perf_counter() - startTime, 6)
     status = "solved" if found else (stopReason[0] or "depth_limit")
@@ -781,7 +783,7 @@ def solveKociemba(
         "status": status,
         "method": "full_solve",
         "alreadySolved": False,
-        "truncated": p1Truncated[0] or p2Truncated[0] or explored[0] > len(combinedEvents),
+        "truncated": wasTrunc,
         "depthStats": depthStats.toList(),
     }
 

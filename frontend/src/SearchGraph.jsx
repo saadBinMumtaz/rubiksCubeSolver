@@ -298,11 +298,11 @@ function buildBfsFlow(events, stepCount, size, expandedParents, replayMode, solu
     }
   }
 
-  // Trace winning solution path from goal back to root
+  // Trace winning solution path from goal back to root (cycle-safe)
   const solutionKeys = new Set();
   const solutionOrdered = [];
   let walk = goalKey;
-  while (walk && nodesByKey[walk]) {
+  while (walk && nodesByKey[walk] && !solutionKeys.has(walk)) {
     solutionKeys.add(walk);
     solutionOrdered.push(walk);
     walk = nodesByKey[walk].parentId;
@@ -320,10 +320,10 @@ function buildBfsFlow(events, stepCount, size, expandedParents, replayMode, solu
     activeKey = roots[0];
   }
 
-  // Trace active path from activeKey back to root — ALWAYS visible, expanded, and red
+  // Trace active path from activeKey back to root — ALWAYS visible, expanded, and red (cycle-safe)
   const activePathKeys = new Set();
   let curWalk = activeKey;
-  while (curWalk && nodesByKey[curWalk]) {
+  while (curWalk && nodesByKey[curWalk] && !activePathKeys.has(curWalk)) {
     activePathKeys.add(curWalk);
     curWalk = nodesByKey[curWalk].parentId;
   }
@@ -364,6 +364,7 @@ function buildBfsFlow(events, stepCount, size, expandedParents, replayMode, solu
 
     for (let i = 0; i < visibleKids.length; i++) {
       const kId = visibleKids[i];
+      if (kept.has(kId)) continue;
       kept.add(kId);
       queue.push(kId);
       addNodeToLevel(parent.depth + 1, { type: "cube", node: nodesByKey[kId] });
@@ -576,16 +577,27 @@ function buildPathTreeFlow(
 
   if (method === "full_solve") {
     const activeEvent = end > 0 ? events[end - 1] : null;
-    const activePhase = replayMode === "solution" ? 2 : activeEvent?.phase || 1;
     const isSolvedNow = replayMode === "solution" || activeEvent?.type === "solved";
 
     let p1Count = 0;
-    for (let i = 0; i < events.length; i++) {
-      if (events[i].phase === 2 && Array.isArray(events[i].stack)) {
-        p1Count = Math.max(0, events[i].stack.length - (events[i].type === "push" ? 1 : 0));
-        break;
+    const p1DoneEv = events.find((e) => e.type === "phase1_done" && Array.isArray(e.stack));
+    if (p1DoneEv) {
+      p1Count = p1DoneEv.stack.length;
+    } else {
+      for (let i = 0; i < events.length; i++) {
+        if (events[i].phase === 2 && Array.isArray(events[i].stack)) {
+          p1Count = Math.max(0, events[i].stack.length - (events[i].type === "push" ? 1 : 0));
+          break;
+        }
       }
     }
+
+    const activePhase =
+      replayMode === "solution"
+        ? solutionStep <= p1Count
+          ? 1
+          : 2
+        : activeEvent?.phase || 1;
 
     const activeStack = activeEvent && Array.isArray(activeEvent.stack) ? activeEvent.stack : [];
     const displayMoves = isSolvedNow && solutionMoves.length > 0 ? solutionMoves : activeStack;
@@ -608,7 +620,7 @@ function buildPathTreeFlow(
       position: { x: 0, y: curY },
       data: {
         label: `Phase 1: Reduce to G1 (${p1Moves.length} ${p1Moves.length === 1 ? "move" : "moves"})`,
-        isActivePhase: activePhase === 1 && !isSolvedNow,
+        isActivePhase: activePhase === 1,
         isCompact,
       },
     });
@@ -779,7 +791,7 @@ function buildPathTreeFlow(
       "fs-p2"
     );
 
-    return { nodes: flowNodes, edges: flowEdges, activeNodeCenter };
+    return { nodes: flowNodes, edges: flowEdges, activeNodeCenter, activePhase };
   }
 
   // Standard DFS or Reverse top-down path tree
@@ -921,9 +933,9 @@ function SearchGraphCanvas({
 
   const isCompact = containerWidth < 520;
 
-  const { nodes, edges, activeNodeCenter } = useMemo(() => {
+  const { nodes, edges, activeNodeCenter, activePhase } = useMemo(() => {
     if (!events || events.length === 0) {
-      return { nodes: [], edges: [], activeNodeCenter: null };
+      return { nodes: [], edges: [], activeNodeCenter: null, activePhase: null };
     }
     if (method === "bfs" || method === "two_way_bfs") {
       return buildBfsFlow(
@@ -1077,6 +1089,7 @@ function SearchGraphCanvas({
       ref={containerRef}
       className="graph-canvas-wrap"
       aria-label="Interactive search graph"
+      data-active-phase={activePhase || undefined}
       style={{ position: "relative" }}
     >
       {cameraPaused && (
